@@ -23,9 +23,10 @@ namespace ChainStrike.EditorTools
         const string Scenes = Root + "Scenes/";
         // Only the models that came in ChainStrikeAssets.unitypackage (their materials are remapped to MAIN_MATERIAL).
         const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Models/";
+        const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 13;
+        const int LayoutVersion = 14;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -537,7 +538,7 @@ namespace ChainStrike.EditorTools
         class Materials
         {
             public readonly Material floor, wall, beam, steel, wood, glass, target, civilian, bullet, explosive, crate, rope;
-            public readonly Material skin, hair, jeans, shirt, vest, helmet, shoe, armor, armorDark, visor, grid;
+            public readonly Material skin, hair, jeans, shirt, vest, helmet, shoe, armor, armorDark, visor, grid, barrel;
 
             public Materials()
             {
@@ -565,6 +566,10 @@ namespace ChainStrike.EditorTools
                 visor.EnableKeyword("_EMISSION");
                 visor.SetColor("_EmissionColor", new Color(1f, 0.6f, 0.1f) * 2f);
                 grid = Make("M_Grid", Color.white, 0.2f, 0.3f);
+                // Explosive barrels: the package's barrel model and texture, tinted red so they read as dangerous.
+                barrel = Make("M_BarrelRed", new Color(1f, 0.22f, 0.16f), 0.1f, 0.35f);
+                barrel.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(DeepSeaTexture);
+                EditorUtility.SetDirty(barrel);
                 grid.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Decimate/Grid Master/Textures/GM-Grid-01.png");
                 grid.mainTextureScale = new Vector2(3f, 1f);
                 bullet = Make("M_Bullet", new Color(1f, 0.85f, 0.3f));
@@ -686,7 +691,10 @@ namespace ChainStrike.EditorTools
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             var barrel = go.AddComponent<ExplosiveBarrel>();
             barrel.explodeOnImpact = hanging;
-            AttachVisual(go, DeepSea + "Barrel_001.fbx", 1.0f, fitHeight: true);
+            var visual = AttachVisual(go, DeepSea + "Barrel_001.fbx", 1.0f, fitHeight: true);
+            if (visual != null)
+                foreach (var r in visual.GetComponentsInChildren<Renderer>())
+                    r.sharedMaterials = Enumerable.Repeat(ctx.mats.barrel, r.sharedMaterials.Length).ToArray();
             return go;
         }
 
