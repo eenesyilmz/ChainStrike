@@ -142,6 +142,35 @@ namespace ChainStrike.EditorTools
             }
         }
 
+        /// <summary>Every level through its game camera with a pistol in hand, plus the weapon screen.</summary>
+        public static void RenderLevels()
+        {
+            var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            var idle = AssetDatabase.LoadAllAssetsAtPath("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/A_FP_PCH_Handgun_Idle_Pose.fbx")
+                .OfType<AnimationClip>().First(c => !c.name.StartsWith("__preview__"));
+            var loadout = new WeaponLoadout { pistol = 2, optic = 0, muzzle = -1, accessory = -1, color = 0 };
+            for (int i = 1; i <= 7; i++)
+            {
+                EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
+                var cam = Camera.main;
+                var fpw = Object.FindAnyObjectByType<FirstPersonWeapon>();
+                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, fpw.viewModelFov);
+                var (arms, _) = FirstPersonWeapon.Assemble(cat, loadout, cam.transform, fpw.rigOffset, fpw.gripOffset, idle);
+                arms.transform.localPosition = fpw.rigOffset;
+                RenderCameras($"level_{i:00}.png", cam, viewCam);
+            }
+
+            EditorSceneManager.OpenScene("Assets/ChainStrike/Scenes/WeaponSelect.unity");
+            var screen = Object.FindAnyObjectByType<WeaponSelectScreen>();
+            var r = WeaponAssembler.Build(cat, new WeaponLoadout { pistol = 3, optic = 1, muzzle = 3, accessory = 1, color = 5 }, screen.stand);
+            var b = Bounds(r.root);
+            r.root.transform.localScale = Vector3.one * (screen.displayLength / Mathf.Max(b.size.x, b.size.z));
+            b = Bounds(r.root);
+            r.root.transform.position += screen.stand.position - b.center;
+            screen.stand.rotation = Quaternion.Euler(0f, 60f, 0f);
+            RenderCameras("weapon_select_3d.png", Camera.main);
+        }
+
         // ---- helpers -----------------------------------------------------------------------------------
 
         public static void Light()

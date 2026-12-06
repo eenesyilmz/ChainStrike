@@ -25,11 +25,14 @@ namespace ChainStrike.EditorTools
         const string AtmDir = "Assets/Low Poly ATM/Prefabs/";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 7;
+        const int LayoutVersion = 8;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
         const string MenuPath = Scenes + "Menu.unity";
+        const string WeaponSelectPath = Scenes + "WeaponSelect.unity";
+        const string Garage = "Assets/AssetsStore/Garage_props/Assets/Prefabs/";
+        const string DoorPack = "Assets/AN Interactive Physical Door Pack/Prefabs/";
 
         static LevelBuilder()
         {
@@ -76,7 +79,10 @@ namespace ChainStrike.EditorTools
         [MenuItem("Chain Strike/Tüm Bölümleri Kur")]
         public static void BuildAll()
         {
+            AssetSetup.Run();
+            EnsureViewModelLayer();
             BuildMenu();
+            BuildWeaponSelect();
             BuildLevel01();
             BuildLevel02();
             BuildLevel03();
@@ -85,7 +91,8 @@ namespace ChainStrike.EditorTools
             BuildLevel06();
             BuildLevel07();
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MenuPath, true) }
-                .Concat(LevelPaths.Select(p => new EditorBuildSettingsScene(p, true))).ToArray();
+                .Concat(LevelPaths.Select(p => new EditorBuildSettingsScene(p, true)))
+                .Concat(new[] { new EditorBuildSettingsScene(WeaponSelectPath, true) }).ToArray();
             AssetDatabase.SaveAssets();
             EditorPrefs.SetInt(VersionKey, LayoutVersion);
             Debug.Log("LevelBuilder: menu + 7 levels built");
@@ -461,6 +468,10 @@ namespace ChainStrike.EditorTools
             var shooter = managerGo.AddComponent<ShotController>();
             shooter.cam = cam;
             shooter.bulletMaterial = ctx.mats.bullet;
+
+            var fpw = managerGo.AddComponent<FirstPersonWeapon>();
+            fpw.catalog = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            fpw.cam = cam;
             return lm;
         }
 
@@ -516,6 +527,7 @@ namespace ChainStrike.EditorTools
 
             RenderSettings.ambientMode = AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.35f, 0.37f, 0.42f);
+            AddDecor(ctx, room);
             return room;
         }
 
@@ -524,6 +536,7 @@ namespace ChainStrike.EditorTools
         class Materials
         {
             public readonly Material floor, wall, beam, steel, wood, glass, target, civilian, bullet, explosive, crate, rope;
+            public readonly Material skin, hair, jeans, shirt, vest, helmet, shoe, armor, armorDark, visor, grid;
 
             public Materials()
             {
@@ -538,6 +551,21 @@ namespace ChainStrike.EditorTools
                 explosive = Make("M_Explosive", new Color(0.9f, 0.3f, 0.08f), 0.2f, 0.4f);
                 crate = Make("M_Crate", new Color(0.45f, 0.32f, 0.2f));
                 rope = Make("M_Rope", new Color(0.35f, 0.27f, 0.18f));
+                skin = Make("M_Skin", new Color(0.88f, 0.68f, 0.52f));
+                hair = Make("M_Hair", new Color(0.22f, 0.15f, 0.1f));
+                jeans = Make("M_Jeans", new Color(0.18f, 0.24f, 0.38f));
+                shirt = Make("M_WorkerShirt", new Color(0.2f, 0.45f, 0.85f));
+                vest = Make("M_HiVis", new Color(1f, 0.78f, 0.1f));
+                helmet = Make("M_HardHat", new Color(1f, 0.85f, 0.15f), 0f, 0.6f);
+                shoe = Make("M_Shoe", new Color(0.12f, 0.1f, 0.09f));
+                armor = Make("M_GuardArmor", new Color(0.75f, 0.12f, 0.1f), 0.5f, 0.55f);
+                armorDark = Make("M_GuardMetal", new Color(0.18f, 0.18f, 0.2f), 0.8f, 0.5f);
+                visor = Make("M_GuardVisor", new Color(1f, 0.8f, 0.2f), 0f, 0.9f);
+                visor.EnableKeyword("_EMISSION");
+                visor.SetColor("_EmissionColor", new Color(1f, 0.6f, 0.1f) * 2f);
+                grid = Make("M_Grid", Color.white, 0.2f, 0.3f);
+                grid.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Decimate/Grid Master/Textures/GM-Grid-01.png");
+                grid.mainTextureScale = new Vector2(3f, 1f);
                 bullet = Make("M_Bullet", new Color(1f, 0.85f, 0.3f));
                 bullet.EnableKeyword("_EMISSION");
                 bullet.SetColor("_EmissionColor", new Color(1f, 0.7f, 0.2f) * 2f);
@@ -612,6 +640,12 @@ namespace ChainStrike.EditorTools
             rb.interpolation = RigidbodyInterpolation.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             root.AddComponent<TargetDummy>().isCivilian = civilian;
+
+            // The capsule and sphere stay as the (tested) colliders; a person or a guard robot is drawn instead.
+            body.GetComponent<Renderer>().enabled = false;
+            head.GetComponent<Renderer>().enabled = false;
+            if (civilian) BuildWorker(ctx, root.transform);
+            else BuildGuard(ctx, root.transform);
             return root;
         }
 
@@ -651,6 +685,7 @@ namespace ChainStrike.EditorTools
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             var barrel = go.AddComponent<ExplosiveBarrel>();
             barrel.explodeOnImpact = hanging;
+            AttachVisual(go, Garage + "Barrels_Red/barrel.prefab", 1.0f, fitHeight: true);
             return go;
         }
 
@@ -672,6 +707,8 @@ namespace ChainStrike.EditorTools
                 go.name = name;
                 go.transform.localScale = size;
                 go.GetComponent<Renderer>().sharedMaterial = ctx.mats.crate;
+                if (name == "Capa") AttachVisual(go, "Assets/NOT_Lonely/Anvil/Anvil.prefab", Mathf.Max(size.x, size.z), fitHeight: false);
+                else AttachVisual(go, DeepSea + "Barrel and Box/Box_001 Variant.prefab", size.y, fitHeight: true);
             }
             go.transform.SetParent(ctx.props.transform);
             var bounds = MeshBounds(go);
@@ -697,6 +734,7 @@ namespace ChainStrike.EditorTools
             rb.angularDamping = 0.05f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
+            if (name == "Mayin") AttachVisual(go, DeepSea + "Other/Naval_Mine_001.prefab", radius * 2.1f, fitHeight: false, center: true);
             return go;
         }
 
@@ -707,7 +745,7 @@ namespace ChainStrike.EditorTools
             float length = d.magnitude;
             float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
             const float thickness = 0.3f;
-            var go = Box(ctx.room, name, Vector3.zero, new Vector3(length, thickness, depth), ctx.mats.steel);
+            var go = Box(ctx.room, name, Vector3.zero, new Vector3(length, thickness, depth), ctx.mats.grid);
             go.transform.rotation = Quaternion.Euler(0f, 0f, angle);
             Vector2 mid = (top + bottom) / 2f;
             Vector3 down = go.transform.up * (-thickness / 2f);
@@ -811,6 +849,209 @@ namespace ChainStrike.EditorTools
             };
             go.isStatic = true;
             return go;
+        }
+
+        // ---- visuals (no colliders, physics untouched) ---------------------------------------------------
+
+        /// <summary>
+        /// Draws <paramref name="prefabPath"/> in place of the physics object's own (primitive) renderer, scaled to
+        /// <paramref name="size"/> (its height, or its largest side) and sitting on the same spot. Colliders and scripts
+        /// of the model are removed; the physics object keeps its tested collider and mass.
+        /// </summary>
+        static GameObject AttachVisual(GameObject phys, string prefabPath, float size, bool fitHeight, bool center = false)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            var own = phys.GetComponent<Renderer>();
+            if (prefab == null || own == null) { Debug.LogWarning("LevelBuilder: visual missing " + prefabPath); return null; }
+            var pb = own.bounds;
+
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            Unpack(model);
+            model.name = "Gorsel";
+            StripToVisual(model);
+            var mb = MeshBounds(model);
+            float current = fitHeight ? mb.size.y : Mathf.Max(mb.size.x, mb.size.y, mb.size.z);
+            if (current > 0.0001f) model.transform.localScale *= size / current;
+            model.transform.SetParent(phys.transform, true);
+            mb = MeshBounds(model);
+            float y = center ? pb.center.y - mb.center.y : pb.min.y - mb.min.y;
+            model.transform.position += new Vector3(pb.center.x - mb.center.x, y, pb.center.z - mb.center.z);
+            own.enabled = false;
+            return model;
+        }
+
+        static void StripToVisual(GameObject go)
+        {
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var m in go.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(m);
+            foreach (var r in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(r);
+            foreach (var a in go.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(a);
+            go.isStatic = false;
+        }
+
+        /// <summary>A visual-only primitive part (no collider) under <paramref name="parent"/>.</summary>
+        static Transform Part(Transform parent, PrimitiveType type, string name, Vector3 pos, Vector3 scale, Material mat, float rotZ = 0f)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            go.name = name;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.Euler(0f, 0f, rotZ);
+            go.transform.localScale = scale;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            return go.transform;
+        }
+
+        /// <summary>A dock worker held by the gang: hard hat, hi-vis vest over a blue shirt, hands up. Faces the camera (-Z).</summary>
+        static void BuildWorker(Ctx ctx, Transform root)
+        {
+            var m = ctx.mats;
+            var v = new GameObject("Gorsel Isci").transform;
+            v.SetParent(root, false);
+            foreach (float x in new[] { -0.1f, 0.1f })
+            {
+                Part(v, PrimitiveType.Capsule, "Bacak", new Vector3(x, 0.44f, 0f), new Vector3(0.17f, 0.42f, 0.17f), m.jeans);
+                Part(v, PrimitiveType.Cube, "Ayakkabi", new Vector3(x, 0.05f, -0.03f), new Vector3(0.16f, 0.1f, 0.27f), m.shoe);
+            }
+            Part(v, PrimitiveType.Cube, "Kemer", new Vector3(0f, 0.86f, 0f), new Vector3(0.45f, 0.07f, 0.25f), m.shoe);
+            Part(v, PrimitiveType.Cube, "Gomlek", new Vector3(0f, 1.13f, 0f), new Vector3(0.44f, 0.54f, 0.24f), m.shirt);
+            Part(v, PrimitiveType.Cube, "Yelek", new Vector3(0f, 1.15f, 0f), new Vector3(0.46f, 0.42f, 0.26f), m.vest);
+            foreach (float y in new[] { 1.06f, 1.22f })
+                Part(v, PrimitiveType.Cube, "Serit", new Vector3(0f, y, 0f), new Vector3(0.47f, 0.035f, 0.27f), m.steel);
+            Part(v, PrimitiveType.Cylinder, "Boyun", new Vector3(0f, 1.43f, 0f), new Vector3(0.11f, 0.05f, 0.11f), m.skin);
+            Part(v, PrimitiveType.Sphere, "Bas", new Vector3(0f, 1.58f, 0f), new Vector3(0.25f, 0.27f, 0.25f), m.skin);
+            Part(v, PrimitiveType.Sphere, "Sac", new Vector3(0f, 1.62f, 0.03f), new Vector3(0.26f, 0.22f, 0.24f), m.hair);
+            Part(v, PrimitiveType.Sphere, "Baret", new Vector3(0f, 1.67f, 0f), new Vector3(0.29f, 0.17f, 0.31f), m.helmet);
+            Part(v, PrimitiveType.Cylinder, "Baret Siperi", new Vector3(0f, 1.635f, -0.02f), new Vector3(0.36f, 0.008f, 0.38f), m.helmet);
+            foreach (float x in new[] { -0.055f, 0.055f })
+                Part(v, PrimitiveType.Sphere, "Goz", new Vector3(x, 1.6f, -0.115f), Vector3.one * 0.035f, m.shoe);
+            // Hands up: arms raised from the shoulders.
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Part(v, PrimitiveType.Capsule, "Kol", new Vector3(side * 0.31f, 1.62f, 0f), new Vector3(0.12f, 0.3f, 0.12f), m.shirt, side * 15f);
+                Part(v, PrimitiveType.Sphere, "El", new Vector3(side * 0.37f, 1.93f, 0f), Vector3.one * 0.11f, m.skin);
+            }
+        }
+
+        /// <summary>One of the gang's armoured mechanical guards (bullets bounce off): red armour, glowing visor.</summary>
+        static void BuildGuard(Ctx ctx, Transform root)
+        {
+            var m = ctx.mats;
+            var v = new GameObject("Gorsel Muhafiz").transform;
+            v.SetParent(root, false);
+            foreach (float x in new[] { -0.11f, 0.11f })
+            {
+                Part(v, PrimitiveType.Cube, "Bacak", new Vector3(x, 0.42f, 0f), new Vector3(0.17f, 0.78f, 0.2f), m.armorDark);
+                Part(v, PrimitiveType.Cube, "Ayak", new Vector3(x, 0.05f, -0.04f), new Vector3(0.19f, 0.1f, 0.3f), m.armorDark);
+                Part(v, PrimitiveType.Cube, "Diz", new Vector3(x, 0.5f, -0.1f), new Vector3(0.18f, 0.14f, 0.06f), m.armor);
+            }
+            Part(v, PrimitiveType.Cube, "Govde", new Vector3(0f, 1.1f, 0f), new Vector3(0.5f, 0.56f, 0.3f), m.armor);
+            Part(v, PrimitiveType.Cube, "Gogus", new Vector3(0f, 1.15f, -0.16f), new Vector3(0.34f, 0.3f, 0.05f), m.armorDark);
+            Part(v, PrimitiveType.Cube, "Bel", new Vector3(0f, 0.83f, 0f), new Vector3(0.42f, 0.1f, 0.26f), m.armorDark);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Part(v, PrimitiveType.Cube, "Omuz", new Vector3(side * 0.33f, 1.36f, 0f), new Vector3(0.2f, 0.14f, 0.32f), m.armor);
+                Part(v, PrimitiveType.Cube, "Kol", new Vector3(side * 0.34f, 1.03f, 0f), new Vector3(0.13f, 0.52f, 0.15f), m.armorDark);
+                Part(v, PrimitiveType.Cube, "Yumruk", new Vector3(side * 0.34f, 0.74f, 0f), new Vector3(0.14f, 0.12f, 0.16f), m.armor);
+            }
+            Part(v, PrimitiveType.Cube, "Boyun", new Vector3(0f, 1.42f, 0f), new Vector3(0.14f, 0.08f, 0.14f), m.armorDark);
+            Part(v, PrimitiveType.Cube, "Kafa", new Vector3(0f, 1.58f, 0f), new Vector3(0.3f, 0.27f, 0.3f), m.armor);
+            Part(v, PrimitiveType.Cube, "Vizor", new Vector3(0f, 1.6f, -0.155f), new Vector3(0.24f, 0.07f, 0.03f), m.visor);
+            Part(v, PrimitiveType.Cylinder, "Anten", new Vector3(0.1f, 1.8f, 0f), new Vector3(0.02f, 0.08f, 0.02f), m.armorDark);
+        }
+
+        /// <summary>Props from the packs along the back wall of every room (visual only).</summary>
+        static void AddDecor(Ctx ctx, GameObject room)
+        {
+            float w = ctx.width, h = ctx.height;
+            var decor = new GameObject("Dekor");
+            decor.transform.SetParent(room.transform);
+            Prop(decor, Garage + "rack2.prefab", new Vector3(-w / 2f + 1.3f, 0f, 4.4f), 2.2f, 0f, fitHeight: true);
+            Prop(decor, Garage + "Barrels_Old/cylinder_1.prefab", new Vector3(-w / 2f + 2.9f, 0f, 4.5f), 1.3f, 20f, fitHeight: true);
+            Prop(decor, Garage + "Barrels_Old/cylinder_2.prefab", new Vector3(-w / 2f + 3.5f, 0f, 4.6f), 1.3f, -10f, fitHeight: true);
+            Prop(decor, Garage + "Barrels_Old/tank.prefab", new Vector3(w / 2f - 1.4f, 0f, 4.3f), 1.8f, 90f, fitHeight: true);
+            Prop(decor, Garage + "Barrels_Old/barrel.prefab", new Vector3(w / 2f - 2.9f, 0f, 4.6f), 1.0f, 0f, fitHeight: true);
+            Prop(decor, "Assets/wheel/Prefabs/wheel_12.prefab", new Vector3(w / 2f - 4.0f, 0f, 4.75f), 1.0f, 0f, fitHeight: true);
+            Prop(decor, DoorPack + "Lever_Prefab.prefab", new Vector3(-w / 4f, 1.3f, 5.0f), 0.6f, 180f, fitHeight: false, onWall: true);
+            Prop(decor, DoorPack + "Valve_Prefab.prefab", new Vector3(w / 4f, 1.6f, 5.0f), 0.5f, 180f, fitHeight: false, onWall: true);
+            foreach (float x in new[] { -w / 4f, w / 4f })
+                Prop(decor, DeepSea + "Other/Lamp_002 Variant.prefab", new Vector3(x, h - 1.0f, 4.6f), 0.6f, 0f, fitHeight: true, hang: true);
+        }
+
+        static void Prop(GameObject parent, string path, Vector3 floorPos, float size, float yaw, bool fitHeight, bool onWall = false, bool hang = false)
+        {
+            var go = PlacePrefab(path, null);
+            if (go == null) return;
+            Unpack(go);
+            StripToVisual(go);
+            go.transform.SetParent(parent.transform, true);
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation;
+            var b = MeshBounds(go);
+            float current = fitHeight ? b.size.y : Mathf.Max(b.size.x, b.size.y, b.size.z);
+            if (current > 0.0001f) go.transform.localScale *= size / current;
+            b = MeshBounds(go);
+            float y = hang ? floorPos.y - b.max.y : onWall ? floorPos.y - b.center.y : floorPos.y - b.min.y;
+            float z = onWall ? floorPos.z - b.max.z : floorPos.z - b.center.z;
+            go.transform.position += new Vector3(floorPos.x - b.center.x, y, z);
+            go.isStatic = true;
+        }
+
+        // ---- weapon screen -------------------------------------------------------------------------------
+
+        static void EnsureViewModelLayer()
+        {
+            var asset = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/TagManager.asset").FirstOrDefault();
+            if (asset == null) return;
+            var so = new SerializedObject(asset);
+            var layers = so.FindProperty("layers");
+            var slot = layers.GetArrayElementAtIndex(FirstPersonWeapon.ViewModelLayer);
+            if (slot.stringValue != "ViewModel") { slot.stringValue = "ViewModel"; so.ApplyModifiedPropertiesWithoutUndo(); }
+        }
+
+        static void BuildWeaponSelect()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var mats = new Materials();
+            var cam = new GameObject("Main Camera").AddComponent<Camera>();
+            cam.tag = "MainCamera";
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.1f, 0.11f, 0.14f);
+            cam.fieldOfView = 35f;
+            cam.nearClipPlane = 0.05f;
+            cam.transform.position = new Vector3(0f, 1.25f, -2.6f);
+            cam.transform.LookAt(new Vector3(0f, 1.0f, 0f));
+
+            Box(null, "Zemin", new Vector3(0f, -0.05f, 2f), new Vector3(12f, 0.1f, 12f), mats.floor);
+            Box(null, "Arka Duvar", new Vector3(0f, 3f, 3f), new Vector3(12f, 6f, 0.2f), mats.wall);
+            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pedestal.name = "Kaide";
+            pedestal.transform.position = new Vector3(0f, 0.35f, 0f);
+            pedestal.transform.localScale = new Vector3(0.9f, 0.35f, 0.9f);
+            pedestal.GetComponent<Renderer>().sharedMaterial = mats.steel;
+
+            var stand = new GameObject("Stand").transform;
+            stand.position = new Vector3(0f, 1.0f, 0f);
+
+            var key = new GameObject("Isik").AddComponent<Light>();
+            key.type = LightType.Directional;
+            key.intensity = 1.1f;
+            key.transform.rotation = Quaternion.Euler(35f, -25f, 0f);
+            var spot = new GameObject("Spot").AddComponent<Light>();
+            spot.type = LightType.Spot;
+            spot.range = 6f;
+            spot.spotAngle = 40f;
+            spot.intensity = 3f;
+            spot.color = new Color(1f, 0.92f, 0.8f);
+            spot.transform.position = new Vector3(0f, 3.2f, -0.8f);
+            spot.transform.LookAt(stand.position);
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.35f, 0.37f, 0.42f);
+
+            var screen = new GameObject("Silah Ekrani").AddComponent<WeaponSelectScreen>();
+            screen.catalog = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            screen.stand = stand;
+            EditorSceneManager.SaveScene(scene, WeaponSelectPath);
         }
 
         // ---- prefab helpers --------------------------------------------------------------------------

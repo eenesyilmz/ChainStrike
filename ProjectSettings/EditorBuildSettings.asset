@@ -7,27 +7,30 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Menu.unity
-    guid: b176a239a8f9c1a5cad252e39e77fb12
+    guid: bc5c630c25140ae97be531a48899a78b
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_01.unity
     guid: a8dfb7096df1e2e4cb784591d4d0be08
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_02.unity
-    guid: 5aa58c14767af34a4a41878a12db30d5
+    guid: c93ee1876635bac5f8c0ce6523951965
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_03.unity
-    guid: 4a264be0681d6714c8c420ca9bd75f61
+    guid: d67b01d838f13277b96788cffb543315
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_04.unity
-    guid: 685d4bd8803494d5ba9466ff898f0a35
+    guid: 84e8eec61f7c40106b18fecb45f60efe
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_05.unity
-    guid: f788662cc8f791ae49b77bbea6a27e54
+    guid: 8eaf0ed7252226e9aa2db9a01d1091cc
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_06.unity
-    guid: 0a37e02a52ffbf247a56f267858d3019
+    guid: a7b26df95fb3edf7a9d26a317aa62973
   - enabled: 1
     path: Assets/ChainStrike/Scenes/Level_07.unity
-    guid: 5f2b9fed55e94154cad7a20e6fe17a71
+    guid: b787df1d1cc5a58008b4a67b521dc25b
+  - enabled: 1
+    path: Assets/ChainStrike/Scenes/WeaponSelect.unity
+    guid: 51c6fef1c047b4bdbacd49b040d9f9b7
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0
