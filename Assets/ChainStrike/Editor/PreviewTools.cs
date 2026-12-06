@@ -143,6 +143,41 @@ namespace ChainStrike.EditorTools
         }
 
         /// <summary>Every level through its game camera with a pistol in hand, plus the weapon screen.</summary>
+        /// <summary>
+        /// For every level: lets physics run for two seconds, then logs each dummy's lowest visible point against the
+        /// surface below it ([Feet] lines; negative gap = sunk into the surface) and renders the settled level.
+        /// </summary>
+        public static void CheckFeet()
+        {
+            var old = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            for (int i = 1; i <= 7; i++)
+            {
+                EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
+                var dummies = Object.FindObjectsByType<TargetDummy>(FindObjectsSortMode.None);
+                void Report(string when)
+                {
+                    foreach (var d in dummies)
+                    {
+                        Bounds b = default; bool any = false;
+                        foreach (var r in d.GetComponentsInChildren<Renderer>())
+                            if (r.enabled) { if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds); }
+                        var own = d.GetComponentsInChildren<Collider>();
+                        foreach (var c in own) c.enabled = false;
+                        string under = "-"; float gap = float.NaN;
+                        if (Physics.Raycast(d.transform.position + Vector3.up * 1f, Vector3.down, out var hit, 5f, ~0, QueryTriggerInteraction.Ignore))
+                        { under = hit.collider.name; gap = b.min.y - hit.point.y; }
+                        foreach (var c in own) c.enabled = true;
+                        Debug.Log($"[Feet] L{i} {when} {d.name} root={d.transform.position.y:0.000} visMin={b.min.y:0.000} under={under} gap={gap:0.000}");
+                    }
+                }
+                Report("start");
+                for (int s = 0; s < 100; s++) Physics.Simulate(0.02f);
+                Report("2s");
+            }
+            Physics.simulationMode = old;
+        }
+
         /// <summary>Level 4 with the pistol turned towards two off-centre points (red line = shot path).</summary>
         public static void RenderPointing()
         {

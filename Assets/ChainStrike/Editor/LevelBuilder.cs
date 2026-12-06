@@ -25,7 +25,7 @@ namespace ChainStrike.EditorTools
         const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Models/";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 9;
+        const int LayoutVersion = 10;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -320,10 +320,11 @@ namespace ChainStrike.EditorTools
             MakeCrate(ctx, "Sandik", new Vector3(5.9f, 3.5f, 0f), new Vector3(0.7f, 0.7f, 0.7f), 50f, useModel: false, kinematic: false);
             Vault(ctx, "Haraç Kasasi", new Vector3(7.0f, 3.5f, 0f), 180f);
 
-            Fragile(ctx, "Cam Cikinti", FragileFloor.Kind.Glass, centerX: 8.7f, topY: 6.6f, width: 1.8f, posts: false);
-            Box(ctx.room, "Cikinti Kolu", new Vector3(9.75f, 6.45f, 0f), new Vector3(0.3f, 0.2f, 1.6f), ctx.mats.steel);
-            Dummy(ctx, "Maket Cikinti 1", new Vector3(8.2f, 6.6f, 0f));
-            Dummy(ctx, "Maket Cikinti 2", new Vector3(9.2f, 6.6f, 0f));
+            // Low enough that the dummies' heads stay clear of the ceiling beam (bottom at 8.0 m).
+            Fragile(ctx, "Cam Cikinti", FragileFloor.Kind.Glass, centerX: 8.7f, topY: 6.0f, width: 1.8f, posts: false);
+            Box(ctx.room, "Cikinti Kolu", new Vector3(9.75f, 5.85f, 0f), new Vector3(0.3f, 0.2f, 1.6f), ctx.mats.steel);
+            Dummy(ctx, "Maket Cikinti 1", new Vector3(8.2f, 6.0f, 0f));
+            Dummy(ctx, "Maket Cikinti 2", new Vector3(9.2f, 6.0f, 0f));
 
             // The civilian stands in the gap, below the platform's path.
             Dummy(ctx, "Sivil", new Vector3(-1.0f, 0f, 0f), civilian: true);
