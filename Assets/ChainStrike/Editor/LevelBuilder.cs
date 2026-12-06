@@ -12,7 +12,7 @@ namespace ChainStrike.EditorTools
     /// Builds the menu and all 7 Chain Strike levels from code (layout follows the design doc), so they can be
     /// rebuilt any time: menu "Chain Strike > Tüm Bölümleri Kur", or batch mode
     /// -executeMethod ChainStrike.EditorTools.LevelBuilder.BuildAll
-    /// Placeholder art (primitives + the Deep Sea / ATM packs) is used until the final assets arrive; every
+    /// Placeholder art (primitives + the models from ChainStrikeAssets) is used until the final assets arrive; every
     /// object gets a stable name so assets can be swapped and the automatic test can find its targets.
     /// Coordinates: X right, Y up, the camera looks along +Z; puzzles sit on the Z = 0 plane.
     /// </summary>
@@ -21,11 +21,11 @@ namespace ChainStrike.EditorTools
     {
         const string Root = "Assets/ChainStrike/";
         const string Scenes = Root + "Scenes/";
-        const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Prefabs/";
-        const string AtmDir = "Assets/Low Poly ATM/Prefabs/";
+        // Only the models that came in ChainStrikeAssets.unitypackage (their materials are remapped to MAIN_MATERIAL).
+        const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Models/";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 8;
+        const int LayoutVersion = 9;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -137,8 +137,7 @@ namespace ChainStrike.EditorTools
         {
             var ctx = Begin(16f, 7f);
 
-            var hook = PlacePrefab(DeepSea + "Stands/Hook_001.prefab", "Kanca");
-            AlignTop(hook, new Vector3(0f, 6.05f, 0f));
+            var hook = Box(ctx.room, "Kanca", new Vector3(0f, 5.85f, 0f), new Vector3(0.7f, 0.4f, 0.7f), ctx.mats.steel);
             var crate = HangOnChain("Zincir", new Vector3(0f, MeshBounds(hook).min.y + 0.12f, 0f), 1.6f,
                 MakeCrate(ctx, "Agir Sandik", Vector3.zero, new Vector3(0.8f, 0.75f, 0.8f), 150f, useModel: true));
             Dummy(ctx, "Hedef Maket", new Vector3(0f, 0f, 0f));
@@ -692,7 +691,7 @@ namespace ChainStrike.EditorTools
         static GameObject MakeCrate(Ctx ctx, string name, Vector3 floorPos, Vector3 size, float mass, bool useModel, bool kinematic = true)
         {
             GameObject go;
-            if (useModel && (go = PlacePrefab(DeepSea + "Barrel and Box/Box_001 Variant.prefab", name)) != null)
+            if (useModel && (go = PlacePrefab(DeepSea + "Box_001.fbx", name)) != null)
             {
                 Unpack(go);
                 foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
@@ -708,7 +707,7 @@ namespace ChainStrike.EditorTools
                 go.transform.localScale = size;
                 go.GetComponent<Renderer>().sharedMaterial = ctx.mats.crate;
                 if (name == "Capa") AttachVisual(go, "Assets/NOT_Lonely/Anvil/Anvil.prefab", Mathf.Max(size.x, size.z), fitHeight: false);
-                else AttachVisual(go, DeepSea + "Barrel and Box/Box_001 Variant.prefab", size.y, fitHeight: true);
+                else AttachVisual(go, DeepSea + "Box_001.fbx", size.y, fitHeight: true);
             }
             go.transform.SetParent(ctx.props.transform);
             var bounds = MeshBounds(go);
@@ -734,7 +733,7 @@ namespace ChainStrike.EditorTools
             rb.angularDamping = 0.05f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            if (name == "Mayin") AttachVisual(go, DeepSea + "Other/Naval_Mine_001.prefab", radius * 2.1f, fitHeight: false, center: true);
+            if (name == "Mayin") AttachVisual(go, DeepSea + "Naval_Mine_001.fbx", radius * 2.1f, fitHeight: false, center: true);
             return go;
         }
 
@@ -759,7 +758,7 @@ namespace ChainStrike.EditorTools
         /// </summary>
         static GameObject HangOnChain(string name, Vector3 top, float length, GameObject payload, bool alignPayload = true)
         {
-            var chain = PlacePrefab(DeepSea + "Chains/Chain_002 Variant.prefab", name);
+            var chain = PlacePrefab(DeepSea + "Chain_002.fbx", name);
             Unpack(chain);
             var b0 = MeshBounds(chain);
             chain.transform.localScale = Vector3.Scale(chain.transform.localScale, new Vector3(1f, length / b0.size.y, 1f));
@@ -825,13 +824,14 @@ namespace ChainStrike.EditorTools
 
         static GameObject Vault(Ctx ctx, string name, Vector3 floorPos, float yaw)
         {
-            var go = PlacePrefab(AtmDir + "ATM1.prefab", name);
+            // The gang's cash chest: the package's iron-bound box, scaled up.
+            var go = PlacePrefab(DeepSea + "Box_001.fbx", name);
             if (go == null) return null;
             Unpack(go);
             go.transform.SetParent(ctx.props.transform);
             go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation;
             var b = MeshBounds(go);
-            go.transform.localScale *= 1.8f / b.size.y; // the model is only ~0.37 m tall
+            go.transform.localScale *= 1.3f / b.size.y;
             b = MeshBounds(go);
             go.transform.position += new Vector3(floorPos.x - b.center.x, floorPos.y - b.min.y, floorPos.z - b.center.z);
             foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
@@ -842,11 +842,6 @@ namespace ChainStrike.EditorTools
             var local = go.transform.InverseTransformVector(b.size);
             box.size = new Vector3(Mathf.Abs(local.x), Mathf.Abs(local.y), Mathf.Abs(local.z));
             var vault = go.AddComponent<BonusVault>();
-            vault.banknotePrefabs = new[]
-            {
-                AssetDatabase.LoadAssetAtPath<GameObject>(AtmDir + "Bill1.prefab"),
-                AssetDatabase.LoadAssetAtPath<GameObject>(AtmDir + "Bill2.prefab"),
-            };
             go.isStatic = true;
             return go;
         }
@@ -976,7 +971,7 @@ namespace ChainStrike.EditorTools
             Prop(decor, DoorPack + "Lever_Prefab.prefab", new Vector3(-w / 4f, 1.3f, 5.0f), 0.6f, 180f, fitHeight: false, onWall: true);
             Prop(decor, DoorPack + "Valve_Prefab.prefab", new Vector3(w / 4f, 1.6f, 5.0f), 0.5f, 180f, fitHeight: false, onWall: true);
             foreach (float x in new[] { -w / 4f, w / 4f })
-                Prop(decor, DeepSea + "Other/Lamp_002 Variant.prefab", new Vector3(x, h - 1.0f, 4.6f), 0.6f, 0f, fitHeight: true, hang: true);
+                Prop(decor, DeepSea + "Lamp_002.fbx", new Vector3(x, h - 1.0f, 4.6f), 0.6f, 0f, fitHeight: true, hang: true);
         }
 
         static void Prop(GameObject parent, string path, Vector3 floorPos, float size, float yaw, bool fitHeight, bool onWall = false, bool hang = false)

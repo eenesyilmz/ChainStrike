@@ -32,6 +32,8 @@ namespace ChainStrike
         /// <summary>Length the pistols are scaled to (metres); the pack's models are up to 0.37 m.</summary>
         public const float PistolLength = 0.22f;
         public float panSensitivity = 0.08f;
+        [Tooltip("Without aiming, the arms turn the pistol towards the point under the pointer, up to these angles.")]
+        public Vector2 pointTurnLimit = new Vector2(38f, 26f);
         public Vector2 panLimit = new Vector2(30f, 20f);
 
         public static FirstPersonWeapon Instance { get; private set; }
@@ -52,7 +54,7 @@ namespace ChainStrike
         Light flash;
         Camera viewCam;
 
-        bool aiming, aimToggle, introStarted, ammoFilled;
+        bool aiming, aimToggle, introStarted, ammoFilled, snapToTarget;
         float baseFov, yaw, pitch, introTimeout, flashUntil, loadTick;
         Quaternion baseRot;
         int totalAmmo;
@@ -200,6 +202,7 @@ namespace ChainStrike
 
             UpdateIntro();
             if (!IntroPlaying) UpdateAim();
+            UpdatePointing();
             UpdateLaser();
             if (flash != null) flash.intensity = Time.time < flashUntil ? 6f : 0f;
         }
@@ -305,6 +308,42 @@ namespace ChainStrike
             float k = 1f - Mathf.Exp(-12f * Time.deltaTime);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, k);
             cam.transform.rotation = Quaternion.Slerp(cam.transform.rotation, targetRot, k);
+        }
+
+        /// <summary>
+        /// Turns the arms (and with them the pistol) so the barrel points at the spot under the pointer, within
+        /// <see cref="pointTurnLimit"/>. While aiming down the sights the arms stay straight (the camera turns instead).
+        /// A shot snaps the barrel onto its target so the tracer leaves the muzzle in the right direction.
+        /// </summary>
+        void UpdatePointing()
+        {
+            Quaternion target = Quaternion.identity;
+            if (!aiming && !IntroPlaying && !StoryPanels.IsActive)
+            {
+                Ray ray = AimRay();
+                Vector3 point = Physics.Raycast(ray, out var hit, 100f, ~0, QueryTriggerInteraction.Ignore) ? hit.point : ray.GetPoint(30f);
+                Vector3 from = weapon != null && weapon.muzzle != null ? weapon.muzzle.position : arms.transform.position;
+                Vector3 local = Quaternion.Inverse(cam.transform.rotation) * (point - from);
+                // Angles relative to the barrel's rest direction (the view's forward axis).
+                float yawAngle = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -pointTurnLimit.x, pointTurnLimit.x);
+                float pitchAngle = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -pointTurnLimit.y, pointTurnLimit.y);
+                target = Quaternion.Euler(pitchAngle, yawAngle, 0f);
+            }
+            float k = snapToTarget ? 1f : 1f - Mathf.Exp(-14f * Time.deltaTime);
+            arms.transform.localRotation = Quaternion.Slerp(arms.transform.localRotation, target, k);
+            snapToTarget = false;
+        }
+
+        /// <summary>Points the barrel at <paramref name="worldPoint"/> right away (before a shot leaves the muzzle).</summary>
+        public void PointAt(Vector3 worldPoint)
+        {
+            if (aiming || arms == null) return;
+            Vector3 from = weapon != null && weapon.muzzle != null ? weapon.muzzle.position : arms.transform.position;
+            Vector3 local = Quaternion.Inverse(cam.transform.rotation) * (worldPoint - from);
+            float yawAngle = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -pointTurnLimit.x, pointTurnLimit.x);
+            float pitchAngle = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -pointTurnLimit.y, pointTurnLimit.y);
+            arms.transform.localRotation = Quaternion.Euler(pitchAngle, yawAngle, 0f);
+            snapToTarget = true;
         }
 
         void UpdateLaser()

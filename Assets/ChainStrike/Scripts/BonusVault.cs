@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ChainStrike
 {
     /// <summary>
-    /// The gang's cash box (an ATM). Only opens as part of a chain reaction: something falling, rolling or thrown
+    /// The gang's cash chest. Only opens as part of a chain reaction: something falling, rolling or thrown
     /// by a blast must hit it. Bullets do nothing. Opening it spills banknotes and earns the bonus star.
     /// </summary>
     public class BonusVault : MonoBehaviour, IShootable

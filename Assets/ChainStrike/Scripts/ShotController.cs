@@ -56,10 +56,13 @@ namespace ChainStrike
             nextShot = Time.time + cooldown;
             lm.ReportShot();
             var fpw = FirstPersonWeapon.Instance;
+            bool hasHit = RaycastIgnoringDebris(ray, out RaycastHit hit);
+            // Turn the pistol onto the target first, so the bullet leaves the muzzle towards it.
+            fpw?.PointAt(hasHit ? hit.point : ray.GetPoint(maxDistance * 0.5f));
             Vector3 muzzle = fpw != null ? fpw.MuzzlePosition : cam.transform.TransformPoint(muzzleOffset);
             fpw?.OnFired();
 
-            if (RaycastIgnoringDebris(ray, out RaycastHit hit))
+            if (hasHit)
             {
                 var shootable = hit.collider.GetComponentInParent<IShootable>();
                 Vector3 point = hit.point, dir = ray.direction;

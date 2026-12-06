@@ -8,7 +8,7 @@ namespace ChainStrike
     /// Runs one level: ammo, win/lose, waiting for the chain reaction to settle, stars and the on-screen UI.
     /// Rules (see the design doc): all red dummies destroyed = win; a civilian destroyed, or out of ammo with
     /// red dummies left once the physics has been still for <see cref="settleSeconds"/> = lose.
-    /// Stars: 1 = win, 2 = win with at least one bullet left, 3 = 2 plus the level's ATM vault opened
+    /// Stars: 1 = win, 2 = win with at least one bullet left, 3 = 2 plus the level's cash chest opened
     /// (levels without a vault give 3 for the 2-star condition).
     /// </summary>
     public class LevelManager : MonoBehaviour
