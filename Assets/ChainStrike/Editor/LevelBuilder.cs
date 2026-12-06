@@ -25,7 +25,7 @@ namespace ChainStrike.EditorTools
         const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Models/";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 12;
+        const int LayoutVersion = 13;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -686,7 +686,7 @@ namespace ChainStrike.EditorTools
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             var barrel = go.AddComponent<ExplosiveBarrel>();
             barrel.explodeOnImpact = hanging;
-            AttachVisual(go, Garage + "Barrels_Red/barrel.prefab", 1.0f, fitHeight: true);
+            AttachVisual(go, DeepSea + "Barrel_001.fbx", 1.0f, fitHeight: true);
             return go;
         }
 
