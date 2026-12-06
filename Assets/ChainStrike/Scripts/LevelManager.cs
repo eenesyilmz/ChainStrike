@@ -246,12 +246,11 @@ namespace ChainStrike
                 for (int i = 0; i < 3; i++)
                     GUI.Label(new Rect(r.x + w / 2f + (i - 1) * 150 * s - 60 * s, r.y + 130 * s, 120 * s, 130 * s), "★", i < stars ? starOn : starOff);
                 GUI.Label(new Rect(r.x + 40 * s, r.y + 270 * s, w - 80 * s, 80 * s),
-                    stars == 3 ? "Kusursuz çözüm!" : stars == 2 ? "En kısa çözüm! Bonus kasayı da dene." : "Daha az mermiyle de çözülebilir.", normal);
+                    !HasNextLevel ? "Kara Kanca çetesi dağıtıldı. Demirkıyı Tersanesi yeniden işçilerin!"
+                    : stars == 3 ? "Kusursuz çözüm!" : stars == 2 ? "En kısa çözüm! Bonus kasayı da dene." : "Daha az mermiyle de çözülebilir.", normal);
                 if (GUI.Button(new Rect(r.x + 50 * s, r.y + h - 130 * s, 310 * s, 90 * s), "Tekrar Oyna", button)) Restart();
-                GUI.enabled = HasNextLevel;
-                if (GUI.Button(new Rect(r.x + w - 360 * s, r.y + h - 130 * s, 310 * s, 90 * s), HasNextLevel ? "Sonraki Bölüm" : "Yakında", button))
-                    SceneTransition.Load(SceneManager.GetActiveScene().buildIndex + 1);
-                GUI.enabled = true;
+                if (GUI.Button(new Rect(r.x + w - 360 * s, r.y + h - 130 * s, 310 * s, 90 * s), HasNextLevel ? "Sonraki Bölüm" : "Menüye Dön", button))
+                    SceneTransition.Load(HasNextLevel ? SceneManager.GetActiveScene().buildIndex + 1 : 0);
             }
             else
             {

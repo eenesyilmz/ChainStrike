@@ -26,10 +26,10 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 17;
+        const int LayoutVersion = 22;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
-        static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
+        static readonly string[] LevelPaths = Enumerable.Range(1, 10).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
         const string MenuPath = Scenes + "Menu.unity";
         const string WeaponSelectPath = Scenes + "WeaponSelect.unity";
         const string Garage = "Assets/AssetsStore/Garage_props/Assets/Prefabs/";
@@ -91,6 +91,9 @@ namespace ChainStrike.EditorTools
             BuildLevel05();
             BuildLevel06();
             BuildLevel07();
+            BuildLevel08();
+            BuildLevel09();
+            BuildLevel10();
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MenuPath, true) }
                 .Concat(LevelPaths.Select(p => new EditorBuildSettingsScene(p, true)))
                 .Concat(new[] { new EditorBuildSettingsScene(WeaponSelectPath, true) }).ToArray();
@@ -400,12 +403,199 @@ namespace ChainStrike.EditorTools
 
             var lm = Finish(ctx, 7, "Büyük Zincir", 3, true, 23f, 10.6f, 5f,
                 hint: "Tek atış, beş adımlık bir zincirleme başlatabilir.",
-                briefing: "Ana tersane bu. Çetenin son muhafızları ve iki işçimiz içeride. Her şey tek bir zincirlemeye bağlı, Deniz.",
+                briefing: "Ana tersane bu. Çetenin muhafızları ve iki işçimiz içeride. Her şey tek bir zincirlemeye bağlı, Deniz.",
                 blink: new[] { "Gulle Ipi", "Sarkac Ipi" });
             Solution(lm, 2,
                 new[] { S("Gulle Ipi", 0.3f), S("Sarkac Ipi", 0f, Timing.PendulumBottomMovingLeft) },
                 new[] { S("Varil B", 0.3f) }, LevelManager.State.Lost);
             Save(ctx, 7);
+        }
+
+        // =================================================================================================
+        // Level 8 – Yakıt İskelesi: a fuel barrel lies on a ramp, held by a wooden chock (two shots). Released, it
+        // rolls into three guards and goes off. Two more stand on a glass ledge. Shooting the barrel itself sets it
+        // off next to the worker on the upper deck.
+        // =================================================================================================
+
+        public static void BuildLevel08()
+        {
+            var ctx = Begin(20f, 9f);
+
+            Box(ctx.room, "Ust Iskele", new Vector3(-8.5f, 2.85f, 0f), new Vector3(3f, 0.3f, 2.4f), ctx.mats.steel);
+            Box(ctx.room, "Ust Iskele Direk", new Vector3(-8.5f, 1.35f, 0.9f), new Vector3(0.3f, 2.7f, 0.3f), ctx.mats.steel);
+            Vector2 a = new Vector2(-7.0f, 3.0f), b = new Vector2(-2.0f, 0f);
+            Ramp(ctx, "Rampa", a, b, 2.4f);
+            RollingBarrel(ctx, "Yakit Varili", a, b, 0.75f);
+            Chock(ctx, "Ahsap Takoz", a, b, 0.75f);
+            Dummy(ctx, "Sivil", new Vector3(-9.2f, 3.0f, 0f), civilian: true);
+
+            Dummy(ctx, "Maket Iskele 1", new Vector3(1.0f, 0f, 0f));
+            Dummy(ctx, "Maket Iskele 2", new Vector3(1.8f, 0f, 0f));
+            Dummy(ctx, "Maket Iskele 3", new Vector3(2.6f, 0f, 0f));
+
+            Fragile(ctx, "Cam Balkon", FragileFloor.Kind.Glass, centerX: 7.4f, topY: 4.0f, width: 2.4f);
+            Dummy(ctx, "Maket Balkon 1", new Vector3(6.9f, 4.0f, 0f));
+            Dummy(ctx, "Maket Balkon 2", new Vector3(7.9f, 4.0f, 0f));
+            Vault(ctx, "Haraç Kasasi", new Vector3(7.4f, 0f, 0f), 180f); // the balcony guards land on it
+
+            var lm = Finish(ctx, 8, "Yakıt İskelesi", 4, true, 21f, 8.8f, 3.8f,
+                hint: "Takoz iki atışta kırılır. Varili vurursan işçimiz yanar.",
+                briefing: "Kara Kanca'nın adamları yakıt iskelesine kaçtı. Rampadaki varili tutan tek şey ahşap bir takoz.",
+                blink: new[] { "Ahsap Takoz" });
+            Solution(lm, 3,
+                new[] { S("Ahsap Takoz", 0.3f), S("Ahsap Takoz", 0.7f), S("Cam Balkon", 3.5f) },
+                new[] { S("Yakit Varili", 0.3f) }, LevelManager.State.Lost);
+            Save(ctx, 8);
+        }
+
+        // =================================================================================================
+        // Level 9 – Dökümhane: an iron ball comes down in three stages. The chain drops it on the top ramp, where it
+        // stops at a glass gate; the gate lets it on to the next ledge and a second gate; the last ramp sends it
+        // into a fuel barrel beside four guards. The gates must be opened in order.
+        // =================================================================================================
+
+        public static void BuildLevel09()
+        {
+            var ctx = Begin(22f, 11f);
+
+            // Stage 1: chain -> ramp A -> ledge A -> gate 1.
+            Vector2 a1 = new Vector2(-10.4f, 8.0f), a2 = new Vector2(-7.0f, 6.2f), a3 = new Vector2(-4.5f, 6.1f);
+            Ramp(ctx, "Rampa A", a1, a2, 2.4f);
+            Ramp(ctx, "Raf A", a2, a3, 2.4f);
+            Box(ctx.room, "Raf A Direk", new Vector3(-5.0f, 3.0f, 0.9f), new Vector3(0.3f, 6.0f, 0.3f), ctx.mats.steel);
+            var ball = Ball(ctx, "Dokum Gullesi", OnRamp(a1, a2, 0.7f, 0.5f), 0.45f, 150f, ctx.mats.steel);
+            HangOnChain("Gulle Zinciri", new Vector3(ball.transform.position.x, ctx.beamBottom, 0f), ctx.beamBottom - (ball.transform.position.y + 0.45f), ball, alignPayload: false);
+            GlassGate(ctx, "Cam Kapak 1", new Vector2(a3.x + 0.06f, a3.y), 1.2f);
+
+            // Stage 2: ramp B -> ledge B -> gate 2.
+            Vector2 b1 = new Vector2(-4.4f, 6.1f), b2 = new Vector2(-1.4f, 4.0f), b3 = new Vector2(0.6f, 3.92f);
+            Ramp(ctx, "Rampa B", b1, b2, 2.4f);
+            Ramp(ctx, "Raf B", b2, b3, 2.4f);
+            Box(ctx.room, "Raf B Direk", new Vector3(0.1f, 1.95f, 0.9f), new Vector3(0.3f, 3.9f, 0.3f), ctx.mats.steel);
+            GlassGate(ctx, "Cam Kapak 2", new Vector2(b3.x + 0.06f, b3.y), 1.2f);
+
+            // Stage 3: ramp C down to the floor, two guards, the fuel barrel, two guards on a shelf above it.
+            Ramp(ctx, "Rampa C", new Vector2(0.7f, 3.92f), new Vector2(5.0f, 0f), 2.4f);
+            // The ball meets the barrel at full speed at the foot of the ramp; its blast reaches all four guards.
+            Barrel(ctx, "Dokum Varili", new Vector3(6.0f, 0f, 0f));
+            // The blast throws this crate into the cash chest beside it.
+            MakeCrate(ctx, "Sandik", new Vector3(6.85f, 0f, 0f), new Vector3(0.6f, 0.6f, 0.6f), 50f, useModel: false, kinematic: false);
+            Vault(ctx, "Haraç Kasasi", new Vector3(8.0f, 0f, 0f), 180f);
+            Dummy(ctx, "Maket Zemin 1", new Vector3(9.3f, 0f, 0f));
+            Dummy(ctx, "Maket Zemin 2", new Vector3(10.1f, 0f, 0f));
+            Fragile(ctx, "Ahsap Raf", FragileFloor.Kind.Wood, centerX: 8.4f, topY: 2.6f, width: 2.6f);
+            Dummy(ctx, "Maket Raf 1", new Vector3(7.5f, 2.6f, 0f));
+            Dummy(ctx, "Maket Raf 2", new Vector3(9.3f, 2.6f, 0f));
+
+            Dummy(ctx, "Sivil", new Vector3(-8.8f, 0f, 0f), civilian: true);
+
+            var lm = Finish(ctx, 9, "Dökümhane", 4, true, 23f, 10.6f, 5f,
+                hint: "Gülle her kapakta durur. Kapakları doğru sırayla aç.",
+                briefing: "Çete eski dökümhaneye çekildi. Dev gülle üç aşamada iner; her kapak için bir mermin olsun.",
+                blink: new[] { "Gulle Zinciri", "Cam Kapak 1", "Cam Kapak 2" });
+            Solution(lm, 3,
+                new[] { S("Gulle Zinciri", 0.3f), S("Cam Kapak 1", 3.0f), S("Cam Kapak 2", 3.5f) },
+                new[] { S("Gulle Zinciri", 0.3f), S("Cam Kapak 2", 3.0f), S("Maket Zemin 1", 0.5f), S("Maket Zemin 2", 0.5f) },
+                LevelManager.State.Lost);
+            Save(ctx, 9);
+        }
+
+        // =================================================================================================
+        // Level 10 – Kara Kanca: the finale. Left, a fuel barrel held by a chock (two shots) rolls into the guards
+        // on the quay. Right, an iron ball on a chain rolls down onto the gang leader's deck. A second barrel stands
+        // beside a worker: leave it alone.
+        // =================================================================================================
+
+        public static void BuildLevel10()
+        {
+            var ctx = Begin(22f, 11f);
+
+            // Left: deck with a worker, ramp, barrel and chock; guards on the quay.
+            Box(ctx.room, "Sol Iskele", new Vector3(-9.8f, 2.85f, 0f), new Vector3(2.8f, 0.3f, 2.4f), ctx.mats.steel);
+            Box(ctx.room, "Sol Iskele Direk", new Vector3(-9.8f, 1.35f, 0.9f), new Vector3(0.3f, 2.7f, 0.3f), ctx.mats.steel);
+            Vector2 a = new Vector2(-8.4f, 3.0f), b = new Vector2(-3.4f, 0f);
+            Ramp(ctx, "Sol Rampa", a, b, 2.4f);
+            RollingBarrel(ctx, "Yakit Varili", a, b, 0.75f);
+            Chock(ctx, "Ahsap Takoz", a, b, 0.75f);
+            Dummy(ctx, "Sivil 1", new Vector3(-10.3f, 3.0f, 0f), civilian: true);
+            Vault(ctx, "Haraç Kasasi", new Vector3(-2.2f, 0f, 0f), 180f); // the barrel rolls into it and goes off
+            Dummy(ctx, "Maket Rihtim 1", new Vector3(-1.0f, 0f, 0f));
+            Dummy(ctx, "Maket Rihtim 2", new Vector3(-0.2f, 0f, 0f));
+
+            // Right: the leader's deck and the ball ramp above it (the ramp rises to the right).
+            Box(ctx.room, "Reis Iskelesi", new Vector3(3.45f, 2.85f, 0f), new Vector3(3.9f, 0.3f, 2.4f), ctx.mats.steel);
+            Box(ctx.room, "Reis Iskelesi Direk", new Vector3(2.0f, 1.35f, 0.9f), new Vector3(0.3f, 2.7f, 0.3f), ctx.mats.steel);
+            Vector2 r1 = new Vector2(5.4f, 3.0f), r2 = new Vector2(10.4f, 7.0f);
+            Ramp(ctx, "Sag Rampa", r1, r2, 2.4f);
+            var ball = Ball(ctx, "Celik Gulle", OnRamp(r1, r2, (r2 - r1).magnitude - 0.6f, 0.5f), 0.45f, 150f, ctx.mats.steel);
+            HangOnChain("Gulle Zinciri", new Vector3(ball.transform.position.x, ctx.beamBottom, 0f), ctx.beamBottom - (ball.transform.position.y + 0.45f), ball, alignPayload: false);
+            Dummy(ctx, "Kara Kanca", new Vector3(4.4f, 3.0f, 0f));
+            Dummy(ctx, "Maket Reis Korumasi", new Vector3(3.5f, 3.0f, 0f));
+
+            Barrel(ctx, "Varil B", new Vector3(7.4f, 0f, 0f));
+            Dummy(ctx, "Sivil 2", new Vector3(8.8f, 0f, 0f), civilian: true);
+
+            var lm = Finish(ctx, 10, "Kara Kanca", 4, true, 23f, 10.6f, 5f,
+                hint: "Takoz iki atış ister. İşçilerin yanındaki varillere dokunma.",
+                briefing: "Kara Kanca iskelede, gemisine binmek üzere. Son muhafızlar, bir yakıt varili ve bir gülle… Tersaneyi geri al, Deniz.",
+                blink: new[] { "Ahsap Takoz", "Gulle Zinciri" });
+            Solution(lm, 3,
+                new[] { S("Ahsap Takoz", 0.3f), S("Ahsap Takoz", 0.7f), S("Gulle Zinciri", 3.0f) },
+                new[] { S("Varil B", 0.3f) }, LevelManager.State.Lost);
+            Save(ctx, 10);
+        }
+
+        // ---- rolling pieces ----------------------------------------------------------------------------
+
+        /// <summary>A point <paramref name="along"/> metres down a ramp's surface from <paramref name="a"/> (towards <paramref name="b"/>), raised <paramref name="up"/> along its normal.</summary>
+        static Vector3 OnRamp(Vector2 a, Vector2 b, float along, float up)
+        {
+            Vector2 dir = (b - a).normalized;
+            Vector2 normal = new Vector2(-dir.y, dir.x);
+            if (normal.y < 0f) normal = -normal;
+            Vector2 p = a + dir * along + normal * up;
+            return new Vector3(p.x, p.y, 0f);
+        }
+
+        /// <summary>A fuel barrel lying on its side on a ramp (axis along Z, so it rolls down the slope), loose and set off by impacts.</summary>
+        static GameObject RollingBarrel(Ctx ctx, string name, Vector2 a, Vector2 b, float along)
+        {
+            var go = Barrel(ctx, name, Vector3.zero);
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            go.transform.position = OnRamp(a, b, along, 0.36f);
+            var rb = go.GetComponent<Rigidbody>();
+            rb.isKinematic = false;
+            rb.angularDamping = 0.05f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            // Rolls straight down the slope: no drifting sideways, turning only about its own axis.
+            rb.constraints = RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ; // rotation axes are local: local Y is the roll axis
+            go.GetComponent<ExplosiveBarrel>().explodeOnImpact = true;
+            return go;
+        }
+
+        /// <summary>A wooden chock on a ramp just downhill of a rolling barrel at <paramref name="barrelAlong"/>; two shots break it.</summary>
+        static GameObject Chock(Ctx ctx, string name, Vector2 a, Vector2 b, float barrelAlong)
+        {
+            Vector2 d = b - a;
+            float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+            var go = Box(ctx.props, name, OnRamp(a, b, barrelAlong + 0.36f + 0.16f, 0.22f), new Vector3(0.3f, 0.44f, 1.4f), ctx.mats.wood);
+            go.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            go.isStatic = false;
+            var f = go.AddComponent<FragileFloor>();
+            f.kind = FragileFloor.Kind.Wood;
+            f.impactBreakSpeed = 99f; // only bullets break it
+            return go;
+        }
+
+        /// <summary>An upright glass gate whose bottom centre is at <paramref name="bottom"/>: a ball rolling into it stops; one shot breaks it.</summary>
+        static GameObject GlassGate(Ctx ctx, string name, Vector2 bottom, float height)
+        {
+            var go = Box(ctx.props, name, new Vector3(bottom.x, bottom.y + height / 2f, 0f), new Vector3(0.12f, height, 2.4f), ctx.mats.glass);
+            go.isStatic = false;
+            var f = go.AddComponent<FragileFloor>();
+            f.kind = FragileFloor.Kind.Glass;
+            f.impactBreakSpeed = 99f; // the ball stops against it; only a bullet breaks it
+            return go;
         }
 
         // =================================================================================================

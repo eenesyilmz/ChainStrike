@@ -152,7 +152,7 @@ namespace ChainStrike.EditorTools
         {
             var old = Physics.simulationMode;
             Physics.simulationMode = SimulationMode.Script;
-            for (int i = 1; i <= 7; i++)
+            for (int i = 1; i <= 10; i++)
             {
                 EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
                 var dummies = Object.FindObjectsByType<TargetDummy>(FindObjectsSortMode.None);
@@ -190,7 +190,7 @@ namespace ChainStrike.EditorTools
         {
             var old = Physics.simulationMode;
             Physics.simulationMode = SimulationMode.Script;
-            for (int i = 1; i <= 7; i++)
+            for (int i = 1; i <= 10; i++)
             {
                 EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
                 var cam = Camera.main;
@@ -309,6 +309,32 @@ namespace ChainStrike.EditorTools
             Physics.simulationMode = old;
         }
 
+        /// <summary>Debug: in the level given by CS_LEVEL, breaks CS_BREAK (comma list) and logs CS_TRACK's path for 5 s.</summary>
+        public static void DebugRoll()
+        {
+            int lvl = int.Parse(System.Environment.GetEnvironmentVariable("CS_LEVEL") ?? "8");
+            EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{lvl:00}.unity");
+            var old = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            for (int k = 0; k < 30; k++) Physics.Simulate(0.02f);
+            foreach (var n in (System.Environment.GetEnvironmentVariable("CS_BREAK") ?? "").Split(','))
+            {
+                var go = GameObject.Find(n);
+                if (go == null) { Debug.Log("[Roll] missing " + n); continue; }
+                foreach (var c in go.GetComponentsInChildren<Collider>()) c.enabled = false;
+                Debug.Log("[Roll] removed " + n);
+            }
+            var t = GameObject.Find(System.Environment.GetEnvironmentVariable("CS_TRACK") ?? "Yakit Varili");
+            var rb = t.GetComponent<Rigidbody>();
+            rb.isKinematic = false;
+            for (int k = 0; k < 250; k++)
+            {
+                Physics.Simulate(0.02f);
+                if (k % 10 == 0) Debug.Log($"[Roll] t={k * 0.02f:0.00} pos={rb.position} v={rb.linearVelocity.magnitude:0.00} kin={rb.isKinematic}");
+            }
+            Physics.simulationMode = old;
+        }
+
         /// <summary>Level 4 with the pistol turned towards two off-centre points (red line = shot path).</summary>
         public static void RenderPointing()
         {
@@ -347,7 +373,7 @@ namespace ChainStrike.EditorTools
             var idle = AssetDatabase.LoadAllAssetsAtPath("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/A_FP_PCH_Handgun_Idle_Pose.fbx")
                 .OfType<AnimationClip>().First(c => !c.name.StartsWith("__preview__"));
             var loadout = new WeaponLoadout { pistol = 2, optic = 0, muzzle = -1, accessory = -1, color = 0 };
-            for (int i = 1; i <= 7; i++)
+            for (int i = 1; i <= 10; i++)
             {
                 EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
                 var cam = Camera.main;

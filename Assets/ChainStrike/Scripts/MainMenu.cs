@@ -49,8 +49,8 @@ namespace ChainStrike
             for (int i = 1; i <= levels; i++) total += StarsOf(i);
             GUI.Label(new Rect(0, 200 * s, Screen.width, 50 * s), $"Demirkıyı Tersanesi   •   ★ {total}/{levels * 3}", sub);
 
-            const int perRow = 4;
-            float bw = 300 * s, bh = 170 * s, gap = 40 * s;
+            const int perRow = 5;
+            float bw = 280 * s, bh = 170 * s, gap = 40 * s;
             float rowWidth = perRow * bw + (perRow - 1) * gap;
             for (int i = 1; i <= levels; i++)
             {
