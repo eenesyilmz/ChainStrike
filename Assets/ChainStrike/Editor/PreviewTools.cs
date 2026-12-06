@@ -143,6 +143,38 @@ namespace ChainStrike.EditorTools
         }
 
         /// <summary>Every level through its game camera with a pistol in hand, plus the weapon screen.</summary>
+        /// <summary>Level 4 with the pistol turned towards two off-centre points (red line = shot path).</summary>
+        public static void RenderPointing()
+        {
+            var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            var idle = AssetDatabase.LoadAllAssetsAtPath("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/A_FP_PCH_Handgun_Idle_Pose.fbx")
+                .OfType<AnimationClip>().First(c => !c.name.StartsWith("__preview__"));
+            var loadout = new WeaponLoadout { pistol = 2, optic = 0, muzzle = -1, accessory = -1, color = 0 };
+            var views = new[] { new Vector2(0.2f, 0.75f), new Vector2(0.85f, 0.2f), new Vector2(0.5f, 0.5f) };
+            for (int v = 0; v < views.Length; v++)
+            {
+                EditorSceneManager.OpenScene("Assets/ChainStrike/Scenes/Level_04.unity");
+                var cam = Camera.main;
+                var fpw = Object.FindAnyObjectByType<FirstPersonWeapon>();
+                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, fpw.viewModelFov);
+                var (arms, weapon) = FirstPersonWeapon.Assemble(cat, loadout, cam.transform, fpw.rigOffset, fpw.gripOffset, idle);
+                arms.transform.localPosition = fpw.rigOffset;
+                var ray = cam.ViewportPointToRay(new Vector3(views[v].x, views[v].y, 0f));
+                Vector3 point = Physics.Raycast(ray, out var hit, 100f) ? hit.point : ray.GetPoint(30f);
+                var pivot = FirstPersonWeapon.PivotFromRig(arms.transform, weapon);
+                var rot = FirstPersonWeapon.PointRotation(cam, viewCam, cam.transform.TransformPoint(fpw.rigOffset + pivot), point, fpw.pointTurnLimit);
+                FirstPersonWeapon.Place(arms.transform, fpw.rigOffset, pivot, rot);
+                Vector3 vp = viewCam.WorldToViewportPoint(weapon.muzzle.position);
+                vp.z = Mathf.Max(vp.z, cam.nearClipPlane + 0.2f);
+                var line = new GameObject("shot").AddComponent<LineRenderer>();
+                line.positionCount = 2;
+                line.SetPositions(new[] { cam.ViewportToWorldPoint(vp), point });
+                line.startWidth = line.endWidth = 0.03f;
+                line.sharedMaterial = new Material(Shader.Find("Unlit/Color")) { color = Color.red };
+                RenderCameras($"pointing_{v}.png", cam, viewCam);
+            }
+        }
+
         public static void RenderLevels()
         {
             var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);

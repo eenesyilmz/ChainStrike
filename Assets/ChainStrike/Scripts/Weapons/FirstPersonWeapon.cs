@@ -44,7 +44,22 @@ namespace ChainStrike
         /// <summary>Bullets shown as loaded on the ammo counter (counts up during the intro).</summary>
         public int LoadedShown { get; private set; }
 
-        public Vector3 MuzzlePosition => weapon != null && weapon.muzzle != null ? weapon.muzzle.position : cam.transform.TransformPoint(0f, -0.15f, 0.4f);
+        /// <summary>
+        /// Where shots start, in the world camera's space: the muzzle is drawn by the wider view-model camera, so its
+        /// screen position is carried over to the world camera (otherwise tracers would start beside the pistol).
+        /// </summary>
+        public Vector3 MuzzlePosition
+        {
+            get
+            {
+                if (weapon == null || weapon.muzzle == null) return cam.transform.TransformPoint(0f, -0.15f, 0.4f);
+                Vector3 m = weapon.muzzle.position;
+                if (viewCam == null) return m;
+                Vector3 v = viewCam.WorldToViewportPoint(m);
+                v.z = Mathf.Max(v.z, cam.nearClipPlane + 0.2f);
+                return cam.ViewportToWorldPoint(v);
+            }
+        }
 
         GameObject arms;
         Animator animator;
@@ -53,6 +68,8 @@ namespace ChainStrike
         AudioSource audioSource;
         Light flash;
         Camera viewCam;
+        Vector3 restOffset;   // arms position before pointing (lerps between hip and aim offsets)
+        Vector3 pivotFromRig; // the pistol's centre relative to the arms origin: the arms turn around it
 
         bool aiming, aimToggle, introStarted, ammoFilled, snapToTarget;
         float baseFov, yaw, pitch, introTimeout, flashUntil, loadTick;
@@ -83,6 +100,8 @@ namespace ChainStrike
             weapon = result.weapon;
             animator = arms.GetComponent<Animator>();
             arms.AddComponent<ArmsAnimationEvents>().owner = this;
+            restOffset = rigOffset;
+            pivotFromRig = PivotFromRig(arms.transform, weapon);
 
             flash = new GameObject("Namlu Alevi").AddComponent<Light>();
             flash.transform.SetParent(weapon.muzzle, false);
@@ -303,7 +322,7 @@ namespace ChainStrike
 
             float targetFov = aiming ? catalog.AimFov(loadout.optic) : baseFov;
             if (viewCam != null) viewCam.fieldOfView = Mathf.Lerp(viewCam.fieldOfView, aiming ? aimViewModelFov : viewModelFov, 1f - Mathf.Exp(-12f * Time.deltaTime));
-            arms.transform.localPosition = Vector3.Lerp(arms.transform.localPosition, aiming ? aimRigOffset : rigOffset, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            restOffset = Vector3.Lerp(restOffset, aiming ? aimRigOffset : rigOffset, 1f - Mathf.Exp(-12f * Time.deltaTime));
             Quaternion targetRot = aiming ? baseRot * Quaternion.Euler(pitch, yaw, 0f) : baseRot;
             float k = 1f - Mathf.Exp(-12f * Time.deltaTime);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, k);
@@ -322,15 +341,11 @@ namespace ChainStrike
             {
                 Ray ray = AimRay();
                 Vector3 point = Physics.Raycast(ray, out var hit, 100f, ~0, QueryTriggerInteraction.Ignore) ? hit.point : ray.GetPoint(30f);
-                Vector3 from = weapon != null && weapon.muzzle != null ? weapon.muzzle.position : arms.transform.position;
-                Vector3 local = Quaternion.Inverse(cam.transform.rotation) * (point - from);
-                // Angles relative to the barrel's rest direction (the view's forward axis).
-                float yawAngle = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -pointTurnLimit.x, pointTurnLimit.x);
-                float pitchAngle = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -pointTurnLimit.y, pointTurnLimit.y);
-                target = Quaternion.Euler(pitchAngle, yawAngle, 0f);
+                target = PointRotation(cam, viewCam, cam.transform.TransformPoint(restOffset + pivotFromRig), point, pointTurnLimit);
             }
             float k = snapToTarget ? 1f : 1f - Mathf.Exp(-14f * Time.deltaTime);
-            arms.transform.localRotation = Quaternion.Slerp(arms.transform.localRotation, target, k);
+            Quaternion rot = Quaternion.Slerp(arms.transform.localRotation, target, k);
+            Place(arms.transform, restOffset, pivotFromRig, rot);
             snapToTarget = false;
         }
 
@@ -338,12 +353,48 @@ namespace ChainStrike
         public void PointAt(Vector3 worldPoint)
         {
             if (aiming || arms == null) return;
-            Vector3 from = weapon != null && weapon.muzzle != null ? weapon.muzzle.position : arms.transform.position;
-            Vector3 local = Quaternion.Inverse(cam.transform.rotation) * (worldPoint - from);
-            float yawAngle = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -pointTurnLimit.x, pointTurnLimit.x);
-            float pitchAngle = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -pointTurnLimit.y, pointTurnLimit.y);
-            arms.transform.localRotation = Quaternion.Euler(pitchAngle, yawAngle, 0f);
+            var rot = PointRotation(cam, viewCam, cam.transform.TransformPoint(restOffset + pivotFromRig), worldPoint, pointTurnLimit);
+            Place(arms.transform, restOffset, pivotFromRig, rot);
             snapToTarget = true;
+        }
+
+        /// <summary>The pistol's centre relative to the arms origin, in the camera's axes (arms must be at rest).</summary>
+        public static Vector3 PivotFromRig(Transform arms, WeaponAssembler.Result weapon)
+        {
+            var rs = weapon.root.GetComponentsInChildren<Renderer>();
+            Vector3 c = weapon.root.transform.position;
+            if (rs.Length > 0)
+            {
+                Bounds b = rs[0].bounds;
+                foreach (var r in rs) if (!(r is LineRenderer)) b.Encapsulate(r.bounds);
+                c = b.center;
+            }
+            return arms.parent.InverseTransformPoint(c) - arms.localPosition;
+        }
+
+        /// <summary>Turns the arms by <paramref name="rot"/> around the pistol, so the pistol stays where it is on screen.</summary>
+        public static void Place(Transform arms, Vector3 restOffset, Vector3 pivotFromRig, Quaternion rot)
+        {
+            arms.localRotation = rot;
+            arms.localPosition = restOffset + pivotFromRig - rot * pivotFromRig;
+        }
+
+        /// <summary>
+        /// Local rotation (relative to the camera) that turns the barrel at <paramref name="pivot"/> towards
+        /// <paramref name="point"/>, clamped. The arms are drawn by the wider view-model camera, so the barrel is aimed
+        /// at the spot where the target appears on screen.
+        /// </summary>
+        public static Quaternion PointRotation(Camera cam, Camera viewCam, Vector3 pivot, Vector3 point, Vector2 limit)
+        {
+            if (viewCam != null)
+            {
+                Vector3 v = cam.WorldToViewportPoint(point);
+                if (v.z > 0.05f) point = viewCam.ViewportToWorldPoint(v);
+            }
+            Vector3 local = Quaternion.Inverse(cam.transform.rotation) * (point - pivot);
+            float yawAngle = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -limit.x, limit.x);
+            float pitchAngle = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -limit.y, limit.y);
+            return Quaternion.Euler(pitchAngle, yawAngle, 0f);
         }
 
         void UpdateLaser()
