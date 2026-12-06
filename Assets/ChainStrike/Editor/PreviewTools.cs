@@ -1,0 +1,201 @@
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace ChainStrike.EditorTools
+{
+    /// <summary>
+    /// Development helpers that render pictures from batch mode so the result can be checked without opening
+    /// the editor: -executeMethod ChainStrike.EditorTools.PreviewTools.&lt;Method&gt;. Output goes to
+    /// the folder in the CHAINSTRIKE_PREVIEW environment variable (default /opt/unity/previews).
+    /// </summary>
+    public static class PreviewTools
+    {
+        const string Pistols = "Assets/Low Poly Pistol Weapon Pack 1/Prefabs/";
+        static string OutDir => System.Environment.GetEnvironmentVariable("CHAINSTRIKE_PREVIEW") ?? "/opt/unity/previews";
+
+        /// <summary>Pistols with one optic, muzzle and laser each, all at the prefab origin, seen from the side.</summary>
+        public static void RenderPistolAttachments()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Light();
+            string[] weapons = { "A", "B", "C", "D", "E" };
+            foreach (var w in weapons)
+            {
+                var root = new GameObject("Pistol " + w);
+                Add(root, Pistols + $"Weapons/Pistol_{w}.prefab");
+                Add(root, Pistols + "Attachments/Optics/Optic_Pistol_A.prefab");
+                Add(root, Pistols + "Attachments/Muzzles/Muzzle_Pistol_Suppressor_A.prefab");
+                Add(root, Pistols + "Attachments/Accessories/Tatical Lasers/Laser_Pistol_A.prefab");
+                var b = Bounds(root);
+                Debug.Log($"[Preview] Pistol_{w} bounds center={b.center:F3} size={b.size:F3}");
+                Snap(root, $"pistol_{w}_side.png", new Vector3(1f, 0f, 0f), b);
+                Snap(root, $"pistol_{w}_top.png", new Vector3(0f, 1f, 0.001f), b);
+                Object.DestroyImmediate(root);
+            }
+            foreach (var path in AssetDatabase.FindAssets("t:Prefab", new[] { Pistols }).Select(AssetDatabase.GUIDToAssetPath))
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
+                var b = Bounds(go);
+                Debug.Log($"[Preview] {Path.GetFileNameWithoutExtension(path)} center={b.center:F3} size={b.size:F3}");
+                Object.DestroyImmediate(go);
+            }
+        }
+
+        /// <summary>Runs the asset setup, then renders a few assembled loadouts from the side.</summary>
+        public static void RenderLoadouts()
+        {
+            AssetSetup.Run();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Light();
+            var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            var loadouts = new (string file, WeaponLoadout l)[]
+            {
+                ("loadout_A_plain.png", new WeaponLoadout { pistol = 0, optic = -1, muzzle = -1, accessory = -1, color = 0 }),
+                ("loadout_A_full.png", new WeaponLoadout { pistol = 0, optic = 1, muzzle = 2, accessory = 0, color = 1 }),
+                ("loadout_B_full.png", new WeaponLoadout { pistol = 1, optic = 0, muzzle = 3, accessory = 1, color = 2 }),
+                ("loadout_C_full.png", new WeaponLoadout { pistol = 2, optic = 2, muzzle = 0, accessory = 0, color = 3 }),
+                ("loadout_D_full.png", new WeaponLoadout { pistol = 3, optic = 1, muzzle = 1, accessory = 1, color = 4 }),
+                ("loadout_E_full.png", new WeaponLoadout { pistol = 4, optic = 0, muzzle = 2, accessory = 0, color = 5 }),
+            };
+            foreach (var (file, l) in loadouts)
+            {
+                var holder = new GameObject("holder");
+                var r = WeaponAssembler.Build(cat, l, holder.transform);
+                var b = Bounds(holder);
+                Snap(holder, file, new Vector3(1f, 0.15f, -0.25f), b);
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        /// <summary>The first-person arms in the handgun idle pose with Infima's handgun on ik_hand_gun: logs bones, renders views.</summary>
+        public static void RenderArmsRig()
+        {
+            AssetSetup.Run();
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Light();
+            var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            var arms = (GameObject)Object.Instantiate(cat.armsPrefab);
+            arms.transform.position = Vector3.zero;
+            var idle = AssetDatabase.LoadAllAssetsAtPath("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/A_FP_PCH_Handgun_Idle_Pose.fbx")
+                .OfType<AnimationClip>().First(c => !c.name.StartsWith("__preview__"));
+            idle.SampleAnimation(arms, 0f);
+
+            foreach (var n in new[] { "root", "pelvis", "head", "neck_01", "hand_r", "hand_l", "ik_hand_gun", "ik_hand_root" })
+            {
+                var t = arms.GetComponentsInChildren<Transform>().FirstOrDefault(x => x.name == n);
+                if (t != null) Debug.Log($"[Preview] bone {n} pos={t.position:F3} fwd={t.forward:F2} up={t.up:F2}");
+            }
+            var renderers = arms.GetComponentsInChildren<Renderer>();
+            Debug.Log("[Preview] arms renderers: " + string.Join(", ", renderers.Select(r => r.name + " " + r.bounds.center.ToString("F2") + " " + r.bounds.size.ToString("F2"))));
+
+            var gun = arms.GetComponentsInChildren<Transform>().First(x => x.name == "ik_hand_gun");
+            var infimaGun = (GameObject)Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Prefabs/Weapons/P_LPSP_WEP_Handgun_03.prefab"), gun, false);
+            foreach (var mb in infimaGun.GetComponentsInChildren<MonoBehaviour>()) Object.DestroyImmediate(mb);
+            var gb = Bounds(infimaGun);
+            Debug.Log($"[Preview] infima handgun world center={gb.center:F3} size={gb.size:F3}  local bounds in ik_hand_gun: " +
+                      $"{gun.InverseTransformPoint(gb.min):F3} .. {gun.InverseTransformPoint(gb.max):F3}");
+
+            var all = Bounds(arms);
+            Snap(arms, "arms_side.png", Vector3.right, all);
+            Snap(arms, "arms_front.png", Vector3.forward, all);
+            Snap(arms, "arms_top.png", Vector3.up + Vector3.forward * 0.001f, all);
+        }
+
+        /// <summary>Level 1 seen through the game camera with the first-person pistol: idle, aiming, mid-reload.</summary>
+        public static void RenderFirstPerson()
+        {
+            AssetSetup.Run();
+            var cat = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            string anims = "Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/";
+            AnimationClip Clip(string n) => AssetDatabase.LoadAllAssetsAtPath(anims + n + ".fbx").OfType<AnimationClip>().First(c => !c.name.StartsWith("__preview__"));
+
+            var shots = new (string file, string clip, float t, float fov, WeaponLoadout l)[]
+            {
+                ("fp_idle.png", "A_FP_PCH_Handgun_Idle_Pose", 0f, 0f, new WeaponLoadout { pistol = 2, optic = -1, muzzle = -1, accessory = -1, color = 0 }),
+                ("fp_idle_full.png", "A_FP_PCH_Handgun_Idle_Pose", 0f, 0f, new WeaponLoadout { pistol = 3, optic = 1, muzzle = 2, accessory = 0, color = 4 }),
+                ("fp_aim.png", "A_FP_PCH_Handgun_Aim_Pose", 0f, 24f, new WeaponLoadout { pistol = 3, optic = 1, muzzle = 2, accessory = 0, color = 4 }),
+                ("fp_reload.png", "A_FP_PCH_Handgun_Reload_Empty", 0.45f, 0f, new WeaponLoadout { pistol = 2, optic = 0, muzzle = -1, accessory = -1, color = 2 }),
+            };
+            foreach (var (file, clipName, t, fov, l) in shots)
+            {
+                EditorSceneManager.OpenScene("Assets/ChainStrike/Scenes/Level_01.unity");
+                var cam = Camera.main;
+                var fpw = Object.FindAnyObjectByType<FirstPersonWeapon>();
+                Vector3 grip = fpw != null ? fpw.gripOffset : new Vector3(0f, 0.025f, 0.02f);
+                Vector3 rig = fpw != null ? fpw.rigOffset : new Vector3(0f, -0.02f, 0f);
+                var clip = Clip(clipName);
+                var (arms, _) = FirstPersonWeapon.Assemble(cat, l, cam.transform, rig, grip, Clip("A_FP_PCH_Handgun_Idle_Pose"));
+                clip.SampleAnimation(arms, clip.length * t);
+                if (fov > 0f) cam.fieldOfView = fov;
+                RenderCamera(cam, file);
+            }
+        }
+
+        // ---- helpers -----------------------------------------------------------------------------------
+
+        public static void Light()
+        {
+            var l = new GameObject("Key").AddComponent<Light>();
+            l.type = LightType.Directional;
+            l.intensity = 1.2f;
+            l.transform.rotation = Quaternion.Euler(40f, 30f, 0f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.5f, 0.5f, 0.55f);
+        }
+
+        static void Add(GameObject parent, string path)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (prefab == null) { Debug.LogError("[Preview] missing " + path); return; }
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            go.transform.SetParent(parent.transform, false);
+        }
+
+        public static Bounds Bounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one);
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        /// <summary>Renders the object from the given direction, framed to its bounds, into a PNG.</summary>
+        public static void Snap(GameObject target, string file, Vector3 fromDirection, Bounds b, int width = 900, int height = 600)
+        {
+            var camGo = new GameObject("Preview Camera");
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.2f, 0.22f, 0.25f);
+            cam.orthographic = true;
+            cam.orthographicSize = Mathf.Max(b.size.y, b.size.magnitude * 0.45f) * 0.6f;
+            cam.nearClipPlane = 0.01f;
+            cam.farClipPlane = 100f;
+            camGo.transform.position = b.center + fromDirection.normalized * (b.size.magnitude * 3f + 1f);
+            camGo.transform.LookAt(b.center);
+            RenderCamera(cam, file, width, height);
+            Object.DestroyImmediate(camGo);
+        }
+
+        public static void RenderCamera(Camera cam, string file, int width = 1280, int height = 720)
+        {
+            Directory.CreateDirectory(OutDir);
+            var rt = new RenderTexture(width, height, 24);
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(OutDir, file), tex.EncodeToPNG());
+            RenderTexture.active = null;
+            cam.targetTexture = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log("[Preview] wrote " + Path.Combine(OutDir, file));
+        }
+    }
+}

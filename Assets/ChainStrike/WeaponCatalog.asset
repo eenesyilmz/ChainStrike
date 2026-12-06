@@ -1,0 +1,94 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55de888252c583cf5b3f0eef957d5ec2, type: 3}
+  m_Name: WeaponCatalog
+  m_EditorClassIdentifier: 
+  pistols:
+  - name: Liman 9
+    prefab: {fileID: 2225440571541060868, guid: 3d475f10d076c444d8584c1be775ba38, type: 3}
+    opticMount: {x: -0.017974086, y: 0.06502548, z: 0.07958176}
+    muzzleMount: {x: 0, y: 0.038624987, z: 0.25624996}
+    railMount: {x: 0.0013547773, y: 0.017147366, z: 0.10825001}
+  - name: Usta
+    prefab: {fileID: 7173815278906741782, guid: e7461e3cb4dfd384ea54841be167ca84, type: 3}
+    opticMount: {x: 0, y: 0.05837499, z: 0.00037501135}
+    muzzleMount: {x: 0, y: 0.04037501, z: 0.149}
+    railMount: {x: 0, y: 0.022374975, z: 0.048}
+  - name: "Vin\xE7\xE7i"
+    prefab: {fileID: 7779035596426449466, guid: 436d84b39ebbb99449cf0c0ed23b24a5, type: 3}
+    opticMount: {x: -0.000000044703484, y: 0.046249982, z: -0.09261875}
+    muzzleMount: {x: -0.000000044703484, y: 0.04100001, z: 0.15075}
+    railMount: {x: 0, y: 0.017999971, z: 0.050500005}
+  - name: "F\u0131rt\u0131na"
+    prefab: {fileID: 4920507860935382577, guid: 5f04650d3064895489cdb8f95e907c1b, type: 3}
+    opticMount: {x: 0, y: 0.03787498, z: -0.089208685}
+    muzzleMount: {x: 0, y: 0.029874979, z: 0.20000002}
+    railMount: {x: 0, y: -0.010875046, z: 0.107250005}
+  - name: "Demirk\u0131y\u0131"
+    prefab: {fileID: 2804036681021304787, guid: 8147cbc638990a74995cb3f8161c7edd, type: 3}
+    opticMount: {x: 0, y: 0.041625008, z: -0.088999994}
+    muzzleMount: {x: -0.000000044703484, y: 0.037374996, z: 0.17725}
+    railMount: {x: 0, y: -0.00062497286, z: 0.0745}
+  optics:
+  - name: "K\u0131rm\u0131z\u0131 Nokta"
+    prefab: {fileID: 2461709439928957523, guid: 07b5fdf89d3b4e84b9bdc60fe35d16f0, type: 3}
+    aimFov: 28
+  - name: Holografik
+    prefab: {fileID: 153146232768287036, guid: fa944dda41717ce4d906d60752c65615, type: 3}
+    aimFov: 24
+  - name: "Mini D\xFCrb\xFCn"
+    prefab: {fileID: 7516507987042062088, guid: 6663b045ab8ad2a4ba716fe9bc180ecd, type: 3}
+    aimFov: 16
+  muzzles:
+  - name: Namlu Freni
+    prefab: {fileID: 6322606059907442183, guid: 14d78acd12153ae4c92b204949c7220d, type: 3}
+    aimFov: 30
+  - name: Alev Gizleyici
+    prefab: {fileID: 6282859962748968664, guid: aa109b51d01b4864ea19ac0e47054473, type: 3}
+    aimFov: 30
+  - name: "K\u0131sa Susturucu"
+    prefab: {fileID: 5118930300586789280, guid: 5dcea2acb07dbf74586569c3686cb048, type: 3}
+    aimFov: 30
+  - name: Uzun Susturucu
+    prefab: {fileID: 9193790765385301564, guid: 843e95aa593749445b3803b30ef3c6ac, type: 3}
+    aimFov: 30
+  accessories:
+  - name: Lazer
+    prefab: {fileID: 265947107690656881, guid: fe26c32534725ea48bd1c95c2ed817b9, type: 3}
+    aimFov: 30
+  - name: Fener
+    prefab: {fileID: 3438564254389362515, guid: bfe92a8d4bd5e6e42aa4ff02807c2744, type: 3}
+    aimFov: 30
+  colorNames:
+  - "Do\u011Fal"
+  - "Gece Siyah\u0131"
+  - "\xC7\xF6l"
+  - Haki
+  - Liman Mavisi
+  - "Alt\u0131n"
+  colors:
+  - {r: 1, g: 1, b: 1, a: 1}
+  - {r: 0.35, g: 0.35, b: 0.38, a: 1}
+  - {r: 0.93, g: 0.8, b: 0.6, a: 1}
+  - {r: 0.6, g: 0.7, b: 0.45, a: 1}
+  - {r: 0.5, g: 0.68, b: 0.95, a: 1}
+  - {r: 1, g: 0.82, b: 0.35, a: 1}
+  weaponMaterial: {fileID: 2100000, guid: 2a461ee17a7f0b8449bd2c6e34b0e286, type: 2}
+  lensMaterial: {fileID: 2100000, guid: 10448fa9df7ee7542942fc23303b0707, type: 2}
+  ironSightFov: 34
+  armsPrefab: {fileID: 100104, guid: b0299d1388028864e9874bcacb6c2123, type: 3}
+  armsController: {fileID: 9100000, guid: d745b8eadc38923dd9dcac1a0fb5fad8, type: 2}
+  fireSound: {fileID: 8300000, guid: 9e9480b4d07646942b555fd43f2a0f71, type: 3}
+  emptySound: {fileID: 8300000, guid: 0c187ee2790c74c4e9985aa1ee1a12d5, type: 3}
+  reloadSound: {fileID: 8300000, guid: 125edb9e36f963249bc792cca38492b1, type: 3}
+  unholsterSound: {fileID: 8300000, guid: 4aaa78b2722c0344cb0363a3980adf64, type: 3}
+  aimSound: {fileID: 8300000, guid: afe80d867ef6b8c4fa45b07f1f99533c, type: 3}
