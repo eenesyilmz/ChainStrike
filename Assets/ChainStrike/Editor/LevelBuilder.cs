@@ -25,7 +25,7 @@ namespace ChainStrike.EditorTools
         const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Models/";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 10;
+        const int LayoutVersion = 12;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -281,8 +281,9 @@ namespace ChainStrike.EditorTools
 
             Dummy(ctx, "Sivil", new Vector3(4.3f, 0f, 0f), civilian: true); // where the weight lands if cut moving right
 
-            Fragile(ctx, "Cam Raf", FragileFloor.Kind.Glass, centerX: 2.8f, topY: 2.6f, width: 1.6f, depth: 1.2f, z: -1.6f);
-            Dummy(ctx, "Maket Raf", new Vector3(2.8f, 2.6f, -1.6f));
+            // Left of the civilian so the shelf does not hide them from the camera.
+            Fragile(ctx, "Cam Raf", FragileFloor.Kind.Glass, centerX: 1.6f, topY: 2.6f, width: 1.6f, depth: 1.2f, z: -1.6f);
+            Dummy(ctx, "Maket Raf", new Vector3(1.6f, 2.6f, -1.6f));
 
             var lm = Finish(ctx, 5, "Sarkaç", 3, true, 17f, 10.6f, 5f,
                 hint: "Mavi maketi koru. Doğru anı bekle.",
@@ -347,7 +348,7 @@ namespace ChainStrike.EditorTools
             mineBarrel.radius = 3f; // a sea mine: smaller blast than a fuel barrel
             HangOnChain("Mayin Zinciri", new Vector3(-6.5f, ctx.beamBottom, 0f), ctx.beamBottom - (mine.transform.position.y + 0.45f), mine, alignPayload: false);
 
-            var lm = Finish(ctx, 6, "Rampa", 3, true, 19.5f, 8.8f, 4f,
+            var lm = Finish(ctx, 6, "Rampa", 3, true, 21f, 8.8f, 4f,
                 hint: "Platform boşluğu kapatırken mayın oradan geçmeli.",
                 briefing: "Şantiyede rampa da yük platformu da çalışıyor. Zamanlamayı tutturursan tek mayın yeter.",
                 blink: new[] { "Mayin Zinciri" });
@@ -396,7 +397,7 @@ namespace ChainStrike.EditorTools
 
             MakePendulum(ctx, pivot: new Vector3(8.0f, 9.8f, 0f), length: 4.2f);
 
-            var lm = Finish(ctx, 7, "Büyük Zincir", 3, true, 21f, 10.6f, 5f,
+            var lm = Finish(ctx, 7, "Büyük Zincir", 3, true, 23f, 10.6f, 5f,
                 hint: "Tek atış, beş adımlık bir zincirleme başlatabilir.",
                 briefing: "Ana tersane bu. Çetenin son muhafızları ve iki işçimiz içeride. Her şey tek bir zincirlemeye bağlı, Deniz.",
                 blink: new[] { "Gulle Ipi", "Sarkac Ipi" });
@@ -965,11 +966,11 @@ namespace ChainStrike.EditorTools
             decor.transform.SetParent(room.transform);
             Prop(decor, Garage + "rack2.prefab", new Vector3(-w / 2f + 1.3f, 0f, 4.4f), 2.2f, 0f, fitHeight: true);
             Prop(decor, Garage + "Barrels_Old/cylinder_1.prefab", new Vector3(-w / 2f + 2.9f, 0f, 4.5f), 1.3f, 20f, fitHeight: true);
-            Prop(decor, Garage + "Barrels_Old/cylinder_2.prefab", new Vector3(-w / 2f + 3.5f, 0f, 4.6f), 1.3f, -10f, fitHeight: true);
+            Prop(decor, Garage + "Barrels_Old/cylinder_2.prefab", new Vector3(-w / 2f + 3.9f, 0f, 4.6f), 1.3f, -10f, fitHeight: true);
             Prop(decor, Garage + "Barrels_Old/tank.prefab", new Vector3(w / 2f - 1.4f, 0f, 4.3f), 1.8f, 90f, fitHeight: true);
             Prop(decor, Garage + "Barrels_Old/barrel.prefab", new Vector3(w / 2f - 2.9f, 0f, 4.6f), 1.0f, 0f, fitHeight: true);
             Prop(decor, "Assets/wheel/Prefabs/wheel_12.prefab", new Vector3(w / 2f - 4.0f, 0f, 4.75f), 1.0f, 0f, fitHeight: true);
-            Prop(decor, DoorPack + "Lever_Prefab.prefab", new Vector3(-w / 4f, 1.3f, 5.0f), 0.6f, 180f, fitHeight: false, onWall: true);
+            Prop(decor, DoorPack + "Lever_Prefab.prefab", new Vector3(-w / 2f + 5.4f, 1.3f, 5.0f), 0.6f, 180f, fitHeight: false, onWall: true);
             Prop(decor, DoorPack + "Valve_Prefab.prefab", new Vector3(w / 4f, 1.6f, 5.0f), 0.5f, 180f, fitHeight: false, onWall: true);
             foreach (float x in new[] { -w / 4f, w / 4f })
                 Prop(decor, DeepSea + "Lamp_002.fbx", new Vector3(x, h - 1.0f, 4.6f), 0.6f, 0f, fitHeight: true, hang: true);

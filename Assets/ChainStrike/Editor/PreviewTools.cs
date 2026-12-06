@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -178,6 +179,121 @@ namespace ChainStrike.EditorTools
             Physics.simulationMode = old;
         }
 
+        /// <summary>
+        /// Layout audit of every level, logged as [Audit] lines:
+        ///  - FRAME: a puzzle object is (partly) outside the camera view, or sits behind the first-person pistol;
+        ///  - PEN: two colliders overlap (something stuck inside something else);
+        ///  - DECOR: a decoration overlaps a puzzle object or another decoration;
+        ///  - SETTLE: a loose physics object moves more than 5 cm in its first two seconds (floating / wedged).
+        /// </summary>
+        public static void AuditLevels()
+        {
+            var old = Physics.simulationMode;
+            Physics.simulationMode = SimulationMode.Script;
+            for (int i = 1; i <= 7; i++)
+            {
+                EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
+                var cam = Camera.main;
+                cam.aspect = 16f / 9f; // batch mode has no screen: use the game's aspect
+                var puzzle = GameObject.Find("Bulmaca").transform;
+                string Path(Transform t) => t.parent == null || t.parent == puzzle ? t.name : Path(t.parent) + "/" + t.name;
+                Transform Top(Transform t) { while (t.parent != null && t.parent != puzzle && t.parent.parent != null) t = t.parent; return t; }
+
+                // Screen area covered by the first-person arms and pistol (drawn by the view-model camera).
+                var fpw = Object.FindAnyObjectByType<FirstPersonWeapon>();
+                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, fpw.viewModelFov);
+                viewCam.aspect = cam.aspect;
+                var (armsGo, _) = FirstPersonWeapon.Assemble(fpw.catalog, new WeaponLoadout { pistol = 2, optic = 0, muzzle = -1, accessory = -1, color = 0 },
+                    cam.transform, fpw.rigOffset, fpw.gripOffset, AssetDatabase.LoadAllAssetsAtPath("Assets/Infima Games/Low Poly Shooter Pack - Free Sample/Art/Animations/Character/Handguns/A_FP_PCH_Handgun_Idle_Pose.fbx")
+                        .OfType<AnimationClip>().First(x => !x.name.StartsWith("__preview__")));
+                armsGo.transform.localPosition = fpw.rigOffset;
+                float gx0 = 9, gy0 = 9, gx1 = -9, gy1 = -9;
+                foreach (var r in armsGo.GetComponentsInChildren<Renderer>())
+                {
+                    if (r is LineRenderer) continue;
+                    var rb0 = r.bounds;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var p = viewCam.WorldToViewportPoint(new Vector3(k % 2 == 0 ? rb0.min.x : rb0.max.x, (k / 2) % 2 == 0 ? rb0.min.y : rb0.max.y, k / 4 == 0 ? rb0.min.z : rb0.max.z));
+                        if (p.z <= 0f) continue;
+                        gx0 = Mathf.Min(gx0, p.x); gx1 = Mathf.Max(gx1, p.x); gy0 = Mathf.Min(gy0, p.y); gy1 = Mathf.Max(gy1, p.y);
+                    }
+                }
+                foreach (var c in armsGo.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                if (i == 1) Debug.Log($"[Audit] pistol covers viewport x {gx0:0.00}..{gx1:0.00} y {gy0:0.00}..{gy1:0.00}");
+
+                // FRAME
+                for (int c = 0; c < puzzle.childCount; c++)
+                {
+                    var t = puzzle.GetChild(c);
+                    var rs = t.GetComponentsInChildren<Renderer>().Where(r => r.enabled && !(r is LineRenderer) && !(r is ParticleSystemRenderer)).ToArray();
+                    if (rs.Length == 0) continue;
+                    Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                    float minX = 9, minY = 9, maxX = -9, maxY = -9;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        var p = cam.WorldToViewportPoint(new Vector3(k % 2 == 0 ? b.min.x : b.max.x, (k / 2) % 2 == 0 ? b.min.y : b.max.y, k / 4 == 0 ? b.min.z : b.max.z));
+                        minX = Mathf.Min(minX, p.x); maxX = Mathf.Max(maxX, p.x); minY = Mathf.Min(minY, p.y); maxY = Mathf.Max(maxY, p.y);
+                    }
+                    if (minX < 0.01f || maxX > 0.99f || minY < 0.01f || maxY > 0.99f)
+                        Debug.Log($"[Audit] L{i} FRAME {t.name} viewport x {minX:0.00}..{maxX:0.00} y {minY:0.00}..{maxY:0.00}");
+                    float ox = Mathf.Max(0f, Mathf.Min(maxX, gx1) - Mathf.Max(minX, gx0)), oy = Mathf.Max(0f, Mathf.Min(maxY, gy1) - Mathf.Max(minY, gy0));
+                    float area = Mathf.Max((maxX - minX) * (maxY - minY), 1e-4f);
+                    if (ox * oy / area > 0.25f) Debug.Log($"[Audit] L{i} FRAME {t.name} mostly behind the pistol ({ox * oy / area:P0})");
+                }
+
+                // PEN
+                var cols = Object.FindObjectsByType<Collider>(FindObjectsSortMode.None).Where(c => c.enabled && !c.isTrigger).ToArray();
+                for (int a = 0; a < cols.Length; a++)
+                    for (int c = a + 1; c < cols.Length; c++)
+                    {
+                        var A = cols[a]; var B = cols[c];
+                        if (!A.bounds.Intersects(B.bounds)) continue;
+                        if (A.transform.root == B.transform.root && A.transform.root.name == "Depo") continue; // room walls meet on purpose
+                        if (Top(A.transform) == Top(B.transform)) continue;
+                        if (A.attachedRigidbody != null && A.attachedRigidbody == B.attachedRigidbody) continue;
+                        if (Physics.ComputePenetration(A, A.transform.position, A.transform.rotation, B, B.transform.position, B.transform.rotation, out _, out float d) && d > 0.03f)
+                            Debug.Log($"[Audit] L{i} PEN {Path(A.transform)} <> {Path(B.transform)} depth={d:0.00}");
+                    }
+
+                // DECOR
+                var decor = GameObject.Find("Dekor");
+                if (decor != null)
+                {
+                    var items = new List<(string name, Bounds b)>();
+                    for (int c = 0; c < decor.transform.childCount; c++)
+                    {
+                        var t = decor.transform.GetChild(c);
+                        var rs = t.GetComponentsInChildren<Renderer>();
+                        if (rs.Length == 0) continue;
+                        Bounds b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+                        b.Expand(-0.04f);
+                        items.Add((t.name, b));
+                    }
+                    for (int a = 0; a < items.Count; a++)
+                    {
+                        for (int c = a + 1; c < items.Count; c++)
+                            if (items[a].b.Intersects(items[c].b)) Debug.Log($"[Audit] L{i} DECOR {items[a].name} <> {items[c].name}");
+                        foreach (var col in cols)
+                            if (col.transform.root.name != "Depo" && col.bounds.Intersects(items[a].b))
+                                Debug.Log($"[Audit] L{i} DECOR {items[a].name} <> {Path(col.transform)}");
+                    }
+                }
+
+                // SETTLE
+                var bodies = Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(r => !r.isKinematic).ToArray();
+                var start = bodies.Select(r => r.position).ToArray();
+                for (int s = 0; s < 100; s++) Physics.Simulate(0.02f);
+                for (int k = 0; k < bodies.Length; k++)
+                {
+                    float moved = Vector3.Distance(start[k], bodies[k].position);
+                    if (moved > 0.05f) Debug.Log($"[Audit] L{i} SETTLE {Path(bodies[k].transform)} moved {moved:0.00} m to y={bodies[k].position.y:0.00}");
+                }
+                Debug.Log($"[Audit] L{i} done ({cols.Length} colliders, {bodies.Length} loose bodies)");
+            }
+            Physics.simulationMode = old;
+        }
+
         /// <summary>Level 4 with the pistol turned towards two off-centre points (red line = shot path).</summary>
         public static void RenderPointing()
         {
@@ -221,9 +337,15 @@ namespace ChainStrike.EditorTools
                 EditorSceneManager.OpenScene($"Assets/ChainStrike/Scenes/Level_{i:00}.unity");
                 var cam = Camera.main;
                 var fpw = Object.FindAnyObjectByType<FirstPersonWeapon>();
-                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, fpw.viewModelFov);
-                var (arms, _) = FirstPersonWeapon.Assemble(cat, loadout, cam.transform, fpw.rigOffset, fpw.gripOffset, idle);
-                arms.transform.localPosition = fpw.rigOffset;
+                // CS_RIG="x,y,z" and CS_VMFOV override the scene's values (to try view-model placements quickly).
+                Vector3 rig = fpw.rigOffset; float vmFov = fpw.viewModelFov;
+                var envRig = System.Environment.GetEnvironmentVariable("CS_RIG");
+                if (!string.IsNullOrEmpty(envRig)) { var v = envRig.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); rig = new Vector3(v[0], v[1], v[2]); }
+                var envFov = System.Environment.GetEnvironmentVariable("CS_VMFOV");
+                if (!string.IsNullOrEmpty(envFov)) vmFov = float.Parse(envFov, System.Globalization.CultureInfo.InvariantCulture);
+                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, vmFov);
+                var (arms, _) = FirstPersonWeapon.Assemble(cat, loadout, cam.transform, rig, fpw.gripOffset, idle);
+                arms.transform.localPosition = rig;
                 RenderCameras($"level_{i:00}.png", cam, viewCam);
             }
 

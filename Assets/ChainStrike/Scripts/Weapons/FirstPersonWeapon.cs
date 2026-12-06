@@ -20,11 +20,11 @@ namespace ChainStrike
         [Tooltip("Where the pistol's centre sits relative to the gun bone, in view space (metres).")]
         public Vector3 gripOffset = new Vector3(0f, 0.025f, 0.02f);
         [Tooltip("Rig position relative to the camera (view space).")]
-        public Vector3 rigOffset = new Vector3(0.02f, -0.04f, 0.06f);
+        public Vector3 rigOffset = new Vector3(0.18f, -0.165f, 0.04f); // bottom-right corner, clear of the puzzle
         [Tooltip("Rig position while aiming: the rig's own eye point, so the sights line up with the view.")]
         public Vector3 aimRigOffset = Vector3.zero;
         [Tooltip("Field of view of the separate camera that draws the arms and pistol (does not zoom with aiming).")]
-        public float viewModelFov = 58f;
+        public float viewModelFov = 74f;
         public float aimViewModelFov = 48f;
 
         /// <summary>Layer the arms and pistol are drawn on by the view-model camera only.</summary>
