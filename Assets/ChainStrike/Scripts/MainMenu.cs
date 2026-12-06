@@ -14,6 +14,14 @@ namespace ChainStrike
 
         static int StarsOf(int level) => PlayerPrefs.GetInt("ChainStrike.Stars.Level" + level, 0);
 
+        static int LevelCount()
+        {
+            int n = 0;
+            for (int i = 0; i < SceneManager.sceneCountInBuildSettings; i++)
+                if (System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(i)).StartsWith("Level_")) n++;
+            return n;
+        }
+
         void BuildStyles(float s)
         {
             title = new GUIStyle(GUI.skin.label) { fontSize = Mathf.RoundToInt(110 * s), fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
@@ -37,7 +45,7 @@ namespace ChainStrike
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), bg);
 
             GUI.Label(new Rect(0, 60 * s, Screen.width, 140 * s), "CHAIN STRIKE", title);
-            int total = 0, levels = SceneManager.sceneCountInBuildSettings - 1;
+            int total = 0, levels = LevelCount();
             for (int i = 1; i <= levels; i++) total += StarsOf(i);
             GUI.Label(new Rect(0, 200 * s, Screen.width, 50 * s), $"Demirkıyı Tersanesi   •   ★ {total}/{levels * 3}", sub);
 
@@ -59,6 +67,9 @@ namespace ChainStrike
                 int st = StarsOf(i);
                 GUI.Label(new Rect(r.x, r.yMax + 5 * s, r.width, 45 * s), new string('★', st) + new string('☆', 3 - st), stars);
             }
+
+            if (GUI.Button(new Rect(Screen.width - 520 * s, Screen.height - 120 * s, 480 * s, 80 * s), "Silah ve Kişiselleştirme", button))
+                SceneManager.LoadScene("WeaponSelect");
 
             if (GUI.Button(new Rect(40 * s, Screen.height - 120 * s, 360 * s, 80 * s), "Hikayeyi İzle", button))
             {

@@ -151,7 +151,15 @@ namespace ChainStrike
 
         public static void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
 
-        static bool HasNextLevel => SceneManager.GetActiveScene().buildIndex + 1 < SceneManager.sceneCountInBuildSettings;
+        static bool HasNextLevel
+        {
+            get
+            {
+                int next = SceneManager.GetActiveScene().buildIndex + 1;
+                return next < SceneManager.sceneCountInBuildSettings &&
+                       System.IO.Path.GetFileNameWithoutExtension(SceneUtility.GetScenePathByBuildIndex(next)).StartsWith("Level_");
+            }
+        }
 
         // ---- UI (IMGUI, scales with screen height so it works on phones) ---------------------------------
 
