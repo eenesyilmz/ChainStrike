@@ -6,7 +6,7 @@ using UnityEngine.SceneManagement;
 namespace ChainStrike
 {
     /// <summary>
-    /// "Nasıl Oynanır?" showcase shown before the first level: the camera glides along a row of stands, one per
+    /// "Nasıl Oynanır?" showcase, opened from the main menu: the camera glides along a row of stands, one per
     /// game piece (guard, worker, chain, barrels, glass, wood, ball, mine, pendulum, platform, cash chest, pistol).
     /// At each stand a card slides in with what the piece is and what happens when it is shot, then the piece is
     /// shot for real (tracer and all) so the player sees the result. Cards advance on their own or with the buttons.
@@ -204,7 +204,7 @@ namespace ChainStrike
             if (GUI.Button(new Rect(40 * s + 2 * (bw + 20 * s), by, bw, bh), "↺ Baştan", button)) Restart();
             bool last = index == cards.Length - 1;
             if (GUI.Button(new Rect(Screen.width - 40 * s - 2 * bw - 20 * s, by, bw, bh), "Atla", button)) Finish();
-            if (GUI.Button(new Rect(Screen.width - 40 * s - bw, by, bw, bh), last ? "Oyuna Başla" : "İleri ▶", button)) Next();
+            if (GUI.Button(new Rect(Screen.width - 40 * s - bw, by, bw, bh), last ? "Menüye Dön" : "İleri ▶", button)) Next();
         }
     }
 }

@@ -12,15 +12,6 @@ namespace ChainStrike
         GUIStyle title, sub, button, locked, stars;
         Texture2D bg;
 
-        void Start()
-        {
-            // First launch: show the "Nasıl Oynanır?" introduction before any level (not in the automatic test).
-            var args = System.Environment.GetCommandLineArgs();
-            bool autotest = System.Array.IndexOf(args, "-chainstrike-autotest") >= 0 || System.Array.IndexOf(args, "-chainstrike-introtest") >= 0;
-            if (!autotest && !Application.isBatchMode && PlayerPrefs.GetInt(IntroShowcase.SeenKey, 0) == 0)
-                SceneTransition.Load("Intro");
-        }
-
         static int StarsOf(int level) => PlayerPrefs.GetInt("ChainStrike.Stars.Level" + level, 0);
 
         static int LevelCount()
