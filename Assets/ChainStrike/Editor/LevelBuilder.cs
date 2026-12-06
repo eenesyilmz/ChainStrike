@@ -1,0 +1,847 @@
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Step = ChainStrike.LevelSolution.Step;
+using Timing = ChainStrike.LevelSolution.Timing;
+
+namespace ChainStrike.EditorTools
+{
+    /// <summary>
+    /// Builds the menu and all 7 Chain Strike levels from code (layout follows the design doc), so they can be
+    /// rebuilt any time: menu "Chain Strike > Tüm Bölümleri Kur", or batch mode
+    /// -executeMethod ChainStrike.EditorTools.LevelBuilder.BuildAll
+    /// Placeholder art (primitives + the Deep Sea / ATM packs) is used until the final assets arrive; every
+    /// object gets a stable name so assets can be swapped and the automatic test can find its targets.
+    /// Coordinates: X right, Y up, the camera looks along +Z; puzzles sit on the Z = 0 plane.
+    /// </summary>
+    [InitializeOnLoad]
+    public static class LevelBuilder
+    {
+        const string Root = "Assets/ChainStrike/";
+        const string Scenes = Root + "Scenes/";
+        const string DeepSea = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Prefabs/";
+        const string AtmDir = "Assets/Low Poly ATM/Prefabs/";
+
+        // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
+        const int LayoutVersion = 7;
+        const string VersionKey = "ChainStrike.Layout.BuiltVersion";
+
+        static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
+        const string MenuPath = Scenes + "Menu.unity";
+
+        static LevelBuilder()
+        {
+            EditorApplication.delayCall += OnEditorReady;
+            EditorApplication.playModeStateChanged += s =>
+            {
+                if (s == PlayModeStateChange.EnteredEditMode) EditorApplication.delayCall += OnEditorReady;
+            };
+        }
+
+        static void OnEditorReady()
+        {
+            if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
+
+            if (EditorPrefs.GetInt(VersionKey, 0) != LayoutVersion)
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+                BuildAll();
+                EditorSceneManager.OpenScene(LevelPaths[0]);
+                return;
+            }
+
+            // The editor sometimes starts on an empty "Untitled" scene: open the first level instead.
+            var active = EditorSceneManager.GetActiveScene();
+            if (string.IsNullOrEmpty(active.path) && !active.isDirty && System.IO.File.Exists(LevelPaths[0]))
+                EditorSceneManager.OpenScene(LevelPaths[0]);
+        }
+
+        [MenuItem("Chain Strike/Hikaye Kaydını Sıfırla")]
+        public static void ResetStorySeen()
+        {
+            PlayerPrefs.DeleteKey("ChainStrike.Story.Intro");
+            PlayerPrefs.Save();
+            Debug.Log("Chain Strike: the intro story will play again next time Level 1 starts.");
+        }
+
+        [MenuItem("Chain Strike/Yıldız ve Kilitleri Sıfırla")]
+        public static void ResetProgress()
+        {
+            for (int i = 1; i <= 7; i++) PlayerPrefs.DeleteKey("ChainStrike.Stars.Level" + i);
+            PlayerPrefs.Save();
+        }
+
+        [MenuItem("Chain Strike/Tüm Bölümleri Kur")]
+        public static void BuildAll()
+        {
+            BuildMenu();
+            BuildLevel01();
+            BuildLevel02();
+            BuildLevel03();
+            BuildLevel04();
+            BuildLevel05();
+            BuildLevel06();
+            BuildLevel07();
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MenuPath, true) }
+                .Concat(LevelPaths.Select(p => new EditorBuildSettingsScene(p, true))).ToArray();
+            AssetDatabase.SaveAssets();
+            EditorPrefs.SetInt(VersionKey, LayoutVersion);
+            Debug.Log("LevelBuilder: menu + 7 levels built");
+        }
+
+        /// <summary>Batch mode: build all scenes, then a Linux player for the automatic test.</summary>
+        public static void BuildForTest()
+        {
+            BuildAll();
+            string output = System.Environment.GetEnvironmentVariable("CHAINSTRIKE_BUILD") ?? "/opt/unity/build/ChainStrike/ChainStrike.x86_64";
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(),
+                locationPathName = output,
+                target = BuildTarget.StandaloneLinux64,
+                options = BuildOptions.None,
+            });
+            Debug.Log($"LevelBuilder: player build {report.summary.result} -> {output}");
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(1);
+        }
+
+        // =================================================================================================
+        // Menu
+        // =================================================================================================
+
+        static void BuildMenu()
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var cam = new GameObject("Main Camera").AddComponent<Camera>();
+            cam.tag = "MainCamera";
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.07f, 0.08f, 0.1f);
+            new GameObject("Menu").AddComponent<MainMenu>();
+            EditorSceneManager.SaveScene(scene, MenuPath);
+        }
+
+        // =================================================================================================
+        // Level 1 – İlk Kopuş: chain holds a crate right above one dummy.
+        // =================================================================================================
+
+        public static void BuildLevel01()
+        {
+            var ctx = Begin(16f, 7f);
+
+            var hook = PlacePrefab(DeepSea + "Stands/Hook_001.prefab", "Kanca");
+            AlignTop(hook, new Vector3(0f, 6.05f, 0f));
+            var crate = HangOnChain("Zincir", new Vector3(0f, MeshBounds(hook).min.y + 0.12f, 0f), 1.6f,
+                MakeCrate(ctx, "Agir Sandik", Vector3.zero, new Vector3(0.8f, 0.75f, 0.8f), 150f, useModel: true));
+            Dummy(ctx, "Hedef Maket", new Vector3(0f, 0f, 0f));
+
+            var lm = Finish(ctx, 1, "İlk Kopuş", 2, false, frameWidth: 14f, frameHeight: 7.2f, centerY: 3f,
+                hint: "Hedefi değil, onu yok edecek şeyi vur.", briefing: "",
+                blink: new[] { "Zincir" });
+
+            var story = lm.gameObject.AddComponent<StoryPanels>();
+            story.cam = ctx.cam;
+            story.seenKey = "ChainStrike.Story.Intro";
+            Vector3 crateTop = new Vector3(0f, MeshBounds(crate).max.y, 0f);
+            story.panels = new[]
+            {
+                new StoryPanels.Panel { cameraPosition = new Vector3(-6.5f, 6.2f, -9.5f), lookAt = new Vector3(0f, 2f, 2f),
+                    text = "Demirkıyı Tersanesi, bir gece Kara Kanca çetesinin eline geçti." },
+                new StoryPanels.Panel { cameraPosition = new Vector3(1.4f, 1.6f, -2.2f), lookAt = new Vector3(0f, 1.2f, 0f),
+                    text = "Çete her yere zırhlı muhafızlar dikti. Mermi onlara işlemiyor." },
+                new StoryPanels.Panel { cameraPosition = new Vector3(0f, 1.5f, -10f), lookAt = new Vector3(0f, 2.4f, 0f),
+                    text = "Ama tersaneyi en iyi tanıyan kişi, eski vinç ustası Deniz'di." },
+                new StoryPanels.Panel { cameraPosition = new Vector3(1.8f, crateTop.y - 0.2f, -2.6f), lookAt = crateTop + Vector3.up * 0.3f,
+                    text = "Elinde iki mermi var. Ve tavanda, bir muhafızın tam üstünde, zincire asılı bir sandık…" },
+            };
+
+            Solution(lm, 3,
+                new[] { S("Zincir", 0.5f) },
+                new[] { S("Hedef Maket", 0.5f), S("Hedef Maket", 1f) }, LevelManager.State.Lost);
+            Save(ctx, 1);
+        }
+
+        // =================================================================================================
+        // Level 2 – Çatlak Zemin: two dummies on glass (1 hit), one on wood (2 hits) above the cash box.
+        // =================================================================================================
+
+        public static void BuildLevel02()
+        {
+            var ctx = Begin(16f, 7f);
+
+            Fragile(ctx, "Cam Platform", FragileFloor.Kind.Glass, centerX: -3.5f, topY: 3.0f, width: 3.2f);
+            Dummy(ctx, "Maket Cam 1", new Vector3(-4.2f, 3.0f, 0f));
+            Dummy(ctx, "Maket Cam 2", new Vector3(-2.8f, 3.0f, 0f));
+
+            Fragile(ctx, "Ahsap Platform", FragileFloor.Kind.Wood, centerX: 3.5f, topY: 4.0f, width: 3.2f);
+            Dummy(ctx, "Maket Ahsap", new Vector3(3.5f, 4.0f, 0f));
+            Vault(ctx, "Haraç Kasasi", new Vector3(3.5f, 0f, 0f), 180f);
+
+            var lm = Finish(ctx, 2, "Çatlak Zemin", 4, true, 14f, 6.8f, 3.2f,
+                hint: "Cam tek atışta, ahşap iki atışta kırılır.",
+                briefing: "İskele çürük, Deniz. Cam paneller tek darbede gider, ahşap biraz direnir.",
+                blink: new[] { "Cam Platform", "Ahsap Platform" });
+            Solution(lm, 3,
+                new[] { S("Cam Platform", 0.3f), S("Ahsap Platform", 1.5f), S("Ahsap Platform", 0.8f) },
+                new[] { S("Cam Platform", 0.3f), S("Ahsap Platform", 1.5f), S("Maket Ahsap", 0.8f), S("Maket Ahsap", 0.8f) },
+                LevelManager.State.Lost);
+            Save(ctx, 2);
+        }
+
+        // =================================================================================================
+        // Level 3 – İlk Patlama: one barrel, three dummies around it, one more on a glass bridge whose end
+        // reaches into the blast; a crate next to the cash box gets thrown into it.
+        // =================================================================================================
+
+        public static void BuildLevel03()
+        {
+            var ctx = Begin(18f, 7f);
+
+            Barrel(ctx, "Varil", new Vector3(0f, 0f, 0f));
+            Dummy(ctx, "Maket 1", new Vector3(-1.8f, 0f, 0f));
+            Dummy(ctx, "Maket 2", new Vector3(1.8f, 0f, 0f));
+            Dummy(ctx, "Maket 3", new Vector3(3.4f, 0f, 0f));
+
+            Fragile(ctx, "Cam Kopru", FragileFloor.Kind.Glass, centerX: -4.95f, topY: 4.0f, width: 5.1f, posts: false);
+            Box(ctx.room, "Kopru Direk", new Vector3(-7.45f, 1.95f, 0f), new Vector3(0.2f, 3.9f, 0.2f), ctx.mats.steel);
+            Dummy(ctx, "Maket Kopru", new Vector3(-6.0f, 4.0f, 0f));
+
+            MakeCrate(ctx, "Sandik", new Vector3(4.9f, 0f, 0f), new Vector3(0.8f, 0.8f, 0.8f), 60f, useModel: false, kinematic: false);
+            Vault(ctx, "Haraç Kasasi", new Vector3(6.25f, 0f, 0f), 180f);
+
+            var lm = Finish(ctx, 3, "İlk Patlama", 2, true, 16f, 6.8f, 3f,
+                hint: "Varilin etki alanı, köprünün ucuna kadar uzanıyor.",
+                briefing: "Hangarda yakıt varilleri var. Biri patlarsa çevresinde ayakta kalan olmaz.",
+                blink: new[] { "Varil" });
+            Solution(lm, 3,
+                new[] { S("Varil", 0.3f) },
+                new[] { S("Cam Kopru", 0.3f), S("Varil", 2f) }, LevelManager.State.Won, wrongMaxStars: 1);
+            Save(ctx, 3);
+        }
+
+        // =================================================================================================
+        // Level 4 – Düşen Yük: a hanging barrel high above two dummies; when its chain is cut it lands, explodes
+        // and sets off a ground barrel next to two more. A rope holds a heavy anchor over the last dummy.
+        // Shooting the hanging barrel itself makes it explode in the air, out of reach of everything.
+        // =================================================================================================
+
+        public static void BuildLevel04()
+        {
+            var ctx = Begin(18f, 11f);
+
+            var hanging = Barrel(ctx, "Asili Varil", Vector3.zero, hanging: true);
+            HangOnChain("Varil Zinciri", new Vector3(-5.0f, ctx.beamBottom, 0f), 1.6f, hanging);
+            Dummy(ctx, "Maket Sol 1", new Vector3(-5.8f, 0f, 0f));
+            Dummy(ctx, "Maket Sol 2", new Vector3(-6.6f, 0f, 0f));
+
+            Barrel(ctx, "Yer Varili", new Vector3(-0.2f, 0f, 0f));
+            Dummy(ctx, "Maket Orta 1", new Vector3(0.8f, 0f, 0f));
+            Dummy(ctx, "Maket Orta 2", new Vector3(1.8f, 0f, 0f));
+
+            MakeCrate(ctx, "Sandik", new Vector3(3.6f, 0f, 0f), new Vector3(0.8f, 0.8f, 0.8f), 60f, useModel: false, kinematic: false);
+            Vault(ctx, "Haraç Kasasi", new Vector3(4.75f, 0f, 0f), 180f);
+
+            var anchor = MakeCrate(ctx, "Capa", Vector3.zero, new Vector3(1f, 1f, 1f), 200f, useModel: false);
+            HangOnChain("Capa Ipi", new Vector3(7.2f, ctx.beamBottom, 0f), 1.6f, anchor);
+            Dummy(ctx, "Maket Sag", new Vector3(7.2f, 0f, 0f));
+
+            var lm = Finish(ctx, 4, "Düşen Yük", 3, true, 17f, 10.6f, 5.2f,
+                hint: "Neyi vurduğun kadar, nerede patlayacağı da önemli.",
+                briefing: "Depodaki variller havada asılı. Neyi vurduğun kadar, nereye düştükleri de önemli.",
+                blink: new[] { "Varil Zinciri", "Capa Ipi" });
+            Solution(lm, 3,
+                new[] { S("Varil Zinciri", 0.3f), S("Capa Ipi", 3f) },
+                new[] { S("Asili Varil", 0.3f), S("Yer Varili", 2f), S("Capa Ipi", 2f) }, LevelManager.State.Lost);
+            Save(ctx, 4);
+        }
+
+        // =================================================================================================
+        // Level 5 – Sarkaç: a swinging weight; cut at the bottom while moving left it smashes the wooden tower
+        // with three dummies, moving right it hits the civilian. A fourth dummy stands on a glass shelf in front.
+        // =================================================================================================
+
+        public static void BuildLevel05()
+        {
+            var ctx = Begin(18f, 11f);
+
+            MakePendulum(ctx, pivot: new Vector3(0f, 10.0f, 0f), length: 5.5f, period: 5f); // slow swing, easy to time
+
+            Fragile(ctx, "Ahsap Kule", FragileFloor.Kind.Wood, centerX: -4.5f, topY: 2.8f, width: 2.4f); // the released weight hits this plank
+            Dummy(ctx, "Maket Kule 1", new Vector3(-3.9f, 2.8f, 0f));
+            Dummy(ctx, "Maket Kule 2", new Vector3(-4.5f, 2.8f, 0f));
+            Dummy(ctx, "Maket Kule 3", new Vector3(-5.1f, 2.8f, 0f));
+            Vault(ctx, "Haraç Kasasi", new Vector3(-2.6f, 0f, 0f), 180f); // the weight drops onto it after smashing the tower
+
+            Dummy(ctx, "Sivil", new Vector3(4.3f, 0f, 0f), civilian: true); // where the weight lands if cut moving right
+
+            Fragile(ctx, "Cam Raf", FragileFloor.Kind.Glass, centerX: 2.8f, topY: 2.6f, width: 1.6f, depth: 1.2f, z: -1.6f);
+            Dummy(ctx, "Maket Raf", new Vector3(2.8f, 2.6f, -1.6f));
+
+            var lm = Finish(ctx, 5, "Sarkaç", 3, true, 17f, 10.6f, 5f,
+                hint: "Mavi maketi koru. Doğru anı bekle.",
+                briefing: "Kaptanın odasındaki sarkaç hiç durmuyor. Dikkat et, içeride işçilerimizden biri var.",
+                blink: new[] { "Sarkac Ipi" });
+            Solution(lm, 2,
+                new[] { S("Sarkac Ipi", 0f, Timing.PendulumBottomMovingLeft), S("Cam Raf", 2.5f) },
+                new[] { S("Sarkac Ipi", 0f, Timing.PendulumBottomMovingRight) }, LevelManager.State.Lost);
+            Save(ctx, 5);
+        }
+
+        // =================================================================================================
+        // Level 6 – Rampa: a sea mine on a rope at the top of a ramp. Released at the right moment it rolls over
+        // the moving platform that bridges the gap and explodes among three dummies; too early or late it falls
+        // into the gap and goes off next to the civilian. Two more dummies stand on a glass ledge.
+        // =================================================================================================
+
+        public static void BuildLevel06()
+        {
+            var ctx = Begin(20f, 9f);
+
+            // Upper deck and an 18° ramp: the mine reaches the gap at about 4.3 m/s, slow enough that without the
+            // platform it drops into the 5 m gap instead of flying across it.
+            Box(ctx.room, "Ust Iskele", new Vector3(-8.25f, 4.85f, 0f), new Vector3(2.5f, 0.3f, 2.4f), ctx.mats.steel);
+            Box(ctx.room, "Ust Iskele Direk", new Vector3(-8.25f, 2.35f, 0.9f), new Vector3(0.3f, 4.7f, 0.3f), ctx.mats.steel);
+            Ramp(ctx, "Rampa", new Vector2(-7.0f, 5.0f), new Vector2(-2.5f, 3.5f), 2.4f);
+
+            // Target deck beyond the gap (x 2.5 .. 9.8).
+            Box(ctx.room, "Hedef Iskele", new Vector3(6.15f, 3.35f, 0f), new Vector3(7.3f, 0.3f, 2.4f), ctx.mats.steel);
+            Box(ctx.room, "Hedef Direk 1", new Vector3(3.0f, 1.6f, 0.9f), new Vector3(0.3f, 3.2f, 0.3f), ctx.mats.steel);
+            Box(ctx.room, "Hedef Direk 2", new Vector3(9.3f, 1.6f, 0.9f), new Vector3(0.3f, 3.2f, 0.3f), ctx.mats.steel);
+            Dummy(ctx, "Maket Iskele 1", new Vector3(3.3f, 3.5f, 0f));
+            Dummy(ctx, "Maket Iskele 2", new Vector3(4.1f, 3.5f, 0f));
+            Dummy(ctx, "Maket Iskele 3", new Vector3(4.9f, 3.5f, 0f));
+            MakeCrate(ctx, "Sandik", new Vector3(5.9f, 3.5f, 0f), new Vector3(0.7f, 0.7f, 0.7f), 50f, useModel: false, kinematic: false);
+            Vault(ctx, "Haraç Kasasi", new Vector3(7.0f, 3.5f, 0f), 180f);
+
+            Fragile(ctx, "Cam Cikinti", FragileFloor.Kind.Glass, centerX: 8.7f, topY: 6.6f, width: 1.8f, posts: false);
+            Box(ctx.room, "Cikinti Kolu", new Vector3(9.75f, 6.45f, 0f), new Vector3(0.3f, 0.2f, 1.6f), ctx.mats.steel);
+            Dummy(ctx, "Maket Cikinti 1", new Vector3(8.2f, 6.6f, 0f));
+            Dummy(ctx, "Maket Cikinti 2", new Vector3(9.2f, 6.6f, 0f));
+
+            // The civilian stands in the gap, below the platform's path.
+            Dummy(ctx, "Sivil", new Vector3(-1.0f, 0f, 0f), civilian: true);
+
+            var platform = Box(ctx.room, "Hareketli Platform", new Vector3(0f, 3.35f, 0f), new Vector3(5f, 0.3f, 2.4f), ctx.mats.wood);
+            platform.isStatic = false;
+            platform.AddComponent<Rigidbody>().isKinematic = true;
+            var mp = platform.AddComponent<MovingPlatform>();
+            mp.pointA = new Vector3(0f, 3.35f, 0f);  // bridging the gap
+            mp.pointB = new Vector3(0f, 3.35f, 3.6f); // pulled back towards the wall
+            mp.speed = 1.5f;
+            mp.waitAtEnds = 1f;
+
+            // Mine resting on the upper part of the ramp, held by a chain.
+            const float rampAngle = 18.43f;
+            float rampY = 5.0f - (0.5f / 4.5f) * 1.5f; // ramp surface height at x = -6.5
+            var mine = Ball(ctx, "Mayin", new Vector3(-6.5f, rampY + 0.45f / Mathf.Cos(rampAngle * Mathf.Deg2Rad) + 0.05f, 0f), 0.45f, 100f, ctx.mats.explosive);
+            var mineBarrel = mine.AddComponent<ExplosiveBarrel>();
+            mineBarrel.explodeOnImpact = true;
+            mineBarrel.radius = 3f; // a sea mine: smaller blast than a fuel barrel
+            HangOnChain("Mayin Zinciri", new Vector3(-6.5f, ctx.beamBottom, 0f), ctx.beamBottom - (mine.transform.position.y + 0.45f), mine, alignPayload: false);
+
+            var lm = Finish(ctx, 6, "Rampa", 3, true, 19.5f, 8.8f, 4f,
+                hint: "Platform boşluğu kapatırken mayın oradan geçmeli.",
+                briefing: "Şantiyede rampa da yük platformu da çalışıyor. Zamanlamayı tutturursan tek mayın yeter.",
+                blink: new[] { "Mayin Zinciri" });
+            Solution(lm, 2,
+                new[] { S("Mayin Zinciri", 2.55f, Timing.PlatformCenteredAtA), S("Cam Cikinti", 3f) },
+                new[] { S("Mayin Zinciri", 5.95f, Timing.PlatformCenteredAtA) }, LevelManager.State.Lost);
+            Save(ctx, 6);
+        }
+
+        // =================================================================================================
+        // Level 7 – Büyük Zincir: an iron ball rolls down a ramp into barrel A (two dummies beside it, two on the
+        // glass floor above), A sets off the hanging barrel C over two more; the pendulum, cut moving left,
+        // knocks the last two off a wooden shelf. Barrel B next to a civilian must not go off.
+        // =================================================================================================
+
+        public static void BuildLevel07()
+        {
+            var ctx = Begin(22f, 11f);
+
+            Ramp(ctx, "Rampa", new Vector2(-10.2f, 3.6f), new Vector2(-5.4f, 0f), 2.4f);
+            float rampY = 3.6f - (0.6f / 4.8f) * 3.6f; // ramp surface at x = -9.6
+            var ball = Ball(ctx, "Celik Gulle", new Vector3(-9.6f, rampY + 0.45f / Mathf.Cos(36.9f * Mathf.Deg2Rad) + 0.05f, 0f), 0.45f, 150f, ctx.mats.steel);
+            HangOnChain("Gulle Ipi", new Vector3(-9.6f, ctx.beamBottom, 0f), ctx.beamBottom - (ball.transform.position.y + 0.45f), ball, alignPayload: false);
+
+            Barrel(ctx, "Varil A", new Vector3(-4.6f, 0f, 0f));
+            Dummy(ctx, "Maket A1", new Vector3(-3.6f, 0f, 0f));
+            Dummy(ctx, "Maket A2", new Vector3(-2.8f, 0f, 0f));
+            Fragile(ctx, "Cam Zemin", FragileFloor.Kind.Glass, centerX: -4.3f, topY: 3.0f, width: 4.2f);
+            Dummy(ctx, "Maket Cam 1", new Vector3(-5.4f, 3.0f, 0f));
+            Dummy(ctx, "Maket Cam 2", new Vector3(-3.6f, 3.0f, 0f));
+
+            var c = Barrel(ctx, "Varil C", Vector3.zero, hanging: true);
+            HangOnChain("Varil C Zinciri", new Vector3(-1.6f, ctx.beamBottom, 0f), ctx.beamBottom - 4.1f, c);
+            Dummy(ctx, "Maket C1", new Vector3(-1.2f, 0f, 0f));
+            Dummy(ctx, "Maket C2", new Vector3(-0.4f, 0f, 0f));
+
+            Fragile(ctx, "Ahsap Raf", FragileFloor.Kind.Wood, centerX: 4.6f, topY: 4.0f, width: 2.0f);
+            Dummy(ctx, "Maket Raf 1", new Vector3(4.2f, 4.0f, 0f));
+            Dummy(ctx, "Maket Raf 2", new Vector3(5.0f, 4.0f, 0f));
+            Vault(ctx, "Haraç Kasasi", new Vector3(4.6f, 0f, 0f), 180f);
+
+            Barrel(ctx, "Varil B", new Vector3(7.6f, 0f, 0f));
+            Dummy(ctx, "Sivil 1", new Vector3(8.6f, 0f, 0f), civilian: true);
+            Box(ctx.room, "Celik Cikinti", new Vector3(10.2f, 1.8f, 0f), new Vector3(1.2f, 3.6f, 1.2f), ctx.mats.steel);
+            Dummy(ctx, "Sivil 2", new Vector3(10.2f, 3.6f, 0f), civilian: true);
+
+            MakePendulum(ctx, pivot: new Vector3(8.0f, 9.8f, 0f), length: 4.2f);
+
+            var lm = Finish(ctx, 7, "Büyük Zincir", 3, true, 21f, 10.6f, 5f,
+                hint: "Tek atış, beş adımlık bir zincirleme başlatabilir.",
+                briefing: "Ana tersane bu. Çetenin son muhafızları ve iki işçimiz içeride. Her şey tek bir zincirlemeye bağlı, Deniz.",
+                blink: new[] { "Gulle Ipi", "Sarkac Ipi" });
+            Solution(lm, 2,
+                new[] { S("Gulle Ipi", 0.3f), S("Sarkac Ipi", 0f, Timing.PendulumBottomMovingLeft) },
+                new[] { S("Varil B", 0.3f) }, LevelManager.State.Lost);
+            Save(ctx, 7);
+        }
+
+        // =================================================================================================
+        // Shared pieces
+        // =================================================================================================
+
+        class Ctx
+        {
+            public UnityEngine.SceneManagement.Scene scene;
+            public Materials mats;
+            public GameObject room, props;
+            public Camera cam;
+            public float width, height, beamBottom;
+        }
+
+        static Ctx Begin(float width, float height)
+        {
+            var ctx = new Ctx
+            {
+                scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single),
+                mats = new Materials(),
+                width = width,
+                height = height,
+                beamBottom = height - 1f,
+            };
+            ctx.room = BuildRoom(ctx);
+            ctx.props = new GameObject("Bulmaca");
+            return ctx;
+        }
+
+        static LevelManager Finish(Ctx ctx, int number, string name, int ammo, bool vault,
+                                   float frameWidth, float frameHeight, float centerY, string hint, string briefing, string[] blink)
+        {
+            // Fixed camera framing the given area of the Z = 0 plane (16:9, vertical FOV 50°).
+            const float vfov = 50f;
+            float tanV = Mathf.Tan(vfov * 0.5f * Mathf.Deg2Rad);
+            float tanH = tanV * 16f / 9f;
+            float distance = Mathf.Max(frameHeight / 2f / tanV, frameWidth / 2f / tanH) + 0.3f;
+
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = vfov;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.12f, 0.13f, 0.16f);
+            camGo.AddComponent<AudioListener>();
+            camGo.transform.position = new Vector3(0f, centerY + 0.4f, -distance);
+            camGo.transform.LookAt(new Vector3(0f, centerY, 0f));
+            ctx.cam = cam;
+
+            var managerGo = new GameObject("Level Manager");
+            var lm = managerGo.AddComponent<LevelManager>();
+            lm.levelNumber = number;
+            lm.levelName = name;
+            lm.hint = hint;
+            lm.briefing = briefing;
+            lm.ammo = ammo;
+            lm.hasBonusVault = vault;
+            lm.hintTargets = blink.Select(n => GameObject.Find(n)).Where(g => g != null)
+                .Select(g => g.GetComponent<HintBlink>() ?? g.AddComponent<HintBlink>()).ToArray();
+
+            var shooter = managerGo.AddComponent<ShotController>();
+            shooter.cam = cam;
+            shooter.bulletMaterial = ctx.mats.bullet;
+            return lm;
+        }
+
+        static void Save(Ctx ctx, int number)
+        {
+            EditorSceneManager.SaveScene(ctx.scene, LevelPaths[number - 1]);
+        }
+
+        static Step S(string target, float seconds, Timing timing = Timing.Delay) =>
+            new Step { target = target, seconds = seconds, timing = timing };
+
+        static void Solution(LevelManager lm, int stars, Step[] solution, Step[] wrong, LevelManager.State wrongResult, int wrongMaxStars = 1)
+        {
+            var s = lm.gameObject.AddComponent<LevelSolution>();
+            s.solution = solution;
+            s.expectedStars = stars;
+            s.wrongPath = wrong;
+            s.wrongPathResult = wrongResult;
+            s.wrongPathMaxStars = wrongMaxStars;
+        }
+
+        // ---- room ----------------------------------------------------------------------------------------
+
+        static GameObject BuildRoom(Ctx ctx)
+        {
+            var m = ctx.mats;
+            float w = ctx.width, h = ctx.height;
+            var room = new GameObject("Depo");
+            Box(room, "Zemin", new Vector3(0f, -0.1f, 1f), new Vector3(w, 0.2f, 12f), m.floor);
+            Box(room, "Arka Duvar", new Vector3(0f, h / 2f, 5.2f), new Vector3(w, h + 0.2f, 0.2f), m.wall);
+            Box(room, "Sol Duvar", new Vector3(-w / 2f, h / 2f, 1f), new Vector3(0.2f, h + 0.2f, 12f), m.wall);
+            Box(room, "Sag Duvar", new Vector3(w / 2f, h / 2f, 1f), new Vector3(0.2f, h + 0.2f, 12f), m.wall);
+            Box(room, "Tavan Kirisi", new Vector3(0f, h - 0.8f, 0f), new Vector3(w, 0.4f, 0.4f), m.beam);
+            Box(room, "Arka Kiris", new Vector3(0f, h - 0.8f, 4.8f), new Vector3(w, 0.4f, 0.4f), m.beam);
+
+            var sun = new GameObject("Directional Light").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.intensity = 0.9f;
+            sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+            sun.transform.SetParent(room.transform);
+
+            for (int i = -1; i <= 1; i++)
+            {
+                var lamp = new GameObject("Lamba").AddComponent<Light>();
+                lamp.type = LightType.Point;
+                lamp.range = h + 4f;
+                lamp.intensity = 1.2f;
+                lamp.color = new Color(1f, 0.9f, 0.75f);
+                lamp.transform.position = new Vector3(i * w / 3f, h - 1.5f, -2f);
+                lamp.transform.SetParent(room.transform);
+            }
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.35f, 0.37f, 0.42f);
+            return room;
+        }
+
+        // ---- materials -----------------------------------------------------------------------------------
+
+        class Materials
+        {
+            public readonly Material floor, wall, beam, steel, wood, glass, target, civilian, bullet, explosive, crate, rope;
+
+            public Materials()
+            {
+                floor = Make("M_Floor", new Color(0.42f, 0.43f, 0.45f));
+                wall = Make("M_Wall", new Color(0.30f, 0.33f, 0.37f));
+                beam = Make("M_Beam", new Color(0.16f, 0.15f, 0.14f), 0.6f);
+                steel = Make("M_Steel", new Color(0.33f, 0.35f, 0.38f), 0.8f, 0.5f);
+                wood = Make("M_Wood", new Color(0.55f, 0.36f, 0.2f));
+                glass = Make("M_Glass", new Color(0.6f, 0.85f, 1f, 0.45f), 0f, 0.9f, transparent: true);
+                target = Make("M_Target", new Color(0.85f, 0.15f, 0.12f));
+                civilian = Make("M_Civilian", new Color(0.15f, 0.45f, 0.9f));
+                explosive = Make("M_Explosive", new Color(0.9f, 0.3f, 0.08f), 0.2f, 0.4f);
+                crate = Make("M_Crate", new Color(0.45f, 0.32f, 0.2f));
+                rope = Make("M_Rope", new Color(0.35f, 0.27f, 0.18f));
+                bullet = Make("M_Bullet", new Color(1f, 0.85f, 0.3f));
+                bullet.EnableKeyword("_EMISSION");
+                bullet.SetColor("_EmissionColor", new Color(1f, 0.7f, 0.2f) * 2f);
+            }
+
+            static Material Make(string name, Color color, float metallic = 0f, float smooth = 0.25f, bool transparent = false)
+            {
+                string path = Root + "Materials/" + name + ".mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null)
+                {
+                    m = new Material(Shader.Find("Standard"));
+                    AssetDatabase.CreateAsset(m, path);
+                }
+                m.color = color;
+                m.SetFloat("_Metallic", metallic);
+                m.SetFloat("_Glossiness", smooth);
+                if (transparent)
+                {
+                    m.SetFloat("_Mode", 3f);
+                    m.SetInt("_SrcBlend", (int)BlendMode.One);
+                    m.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+                    m.SetInt("_ZWrite", 0);
+                    m.DisableKeyword("_ALPHATEST_ON");
+                    m.DisableKeyword("_ALPHABLEND_ON");
+                    m.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                    m.renderQueue = 3000;
+                }
+                EditorUtility.SetDirty(m);
+                return m;
+            }
+        }
+
+        // ---- gameplay pieces ------------------------------------------------------------------------------
+
+        static GameObject Box(GameObject parent, string name, Vector3 pos, Vector3 size, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            if (parent != null) go.transform.SetParent(parent.transform);
+            go.transform.position = pos;
+            go.transform.localScale = size;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            go.isStatic = true;
+            return go;
+        }
+
+        static GameObject Dummy(Ctx ctx, string name, Vector3 feet, bool civilian = false)
+        {
+            var mat = civilian ? ctx.mats.civilian : ctx.mats.target;
+            var root = new GameObject(name);
+            root.transform.SetParent(ctx.props.transform);
+            root.transform.position = feet + Vector3.up * 0.01f;
+
+            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            body.name = "Govde";
+            body.transform.SetParent(root.transform, false);
+            body.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            body.transform.localScale = new Vector3(0.6f, 0.75f, 0.6f);
+            body.GetComponent<Renderer>().sharedMaterial = mat;
+
+            var head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            head.name = "Kafa";
+            head.transform.SetParent(root.transform, false);
+            head.transform.localPosition = new Vector3(0f, 1.6f, 0f);
+            head.transform.localScale = Vector3.one * 0.4f;
+            head.GetComponent<Renderer>().sharedMaterial = mat;
+
+            var rb = root.AddComponent<Rigidbody>();
+            rb.mass = 80f;
+            rb.constraints = RigidbodyConstraints.FreezeRotation; // stands upright, falls straight down
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            root.AddComponent<TargetDummy>().isCivilian = civilian;
+            return root;
+        }
+
+        /// <summary>A glass or wooden floor slab whose top surface is at <paramref name="topY"/>.</summary>
+        static GameObject Fragile(Ctx ctx, string name, FragileFloor.Kind kind, float centerX, float topY, float width,
+                                  float depth = 1.6f, float z = 0f, bool posts = true)
+        {
+            float thickness = kind == FragileFloor.Kind.Glass ? 0.12f : 0.25f;
+            var slab = Box(ctx.props, name, new Vector3(centerX, topY - thickness / 2f, z), new Vector3(width, thickness, depth),
+                kind == FragileFloor.Kind.Glass ? ctx.mats.glass : ctx.mats.wood);
+            slab.isStatic = false;
+            slab.AddComponent<FragileFloor>().kind = kind;
+
+            if (posts) // thin steel posts at the back corners, out of the way of falling dummies
+            {
+                float h = topY - thickness;
+                foreach (float dx in new[] { -width / 2f + 0.1f, width / 2f - 0.1f })
+                    Box(ctx.room, name + " Direk", new Vector3(centerX + dx, h / 2f, z + depth / 2f - 0.1f), new Vector3(0.12f, h, 0.12f), ctx.mats.steel);
+            }
+            return slab;
+        }
+
+        /// <summary>An explosive barrel standing on the floor at <paramref name="floorPos"/> (or hanging, positioned later).</summary>
+        static GameObject Barrel(Ctx ctx, string name, Vector3 floorPos, bool hanging = false)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = name;
+            go.transform.SetParent(ctx.props.transform);
+            go.transform.localScale = new Vector3(0.7f, 0.5f, 0.7f); // 1 m tall, 0.35 m radius
+            go.transform.position = floorPos + Vector3.up * 0.5f;
+            go.GetComponent<Renderer>().sharedMaterial = ctx.mats.explosive;
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.AddComponent<CapsuleCollider>().height = 2f; // in local units (cylinder mesh is 2 tall)
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 40f;
+            rb.isKinematic = true; // ground barrels stay put; hanging ones are released by their chain
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            var barrel = go.AddComponent<ExplosiveBarrel>();
+            barrel.explodeOnImpact = hanging;
+            return go;
+        }
+
+        static GameObject MakeCrate(Ctx ctx, string name, Vector3 floorPos, Vector3 size, float mass, bool useModel, bool kinematic = true)
+        {
+            GameObject go;
+            if (useModel && (go = PlacePrefab(DeepSea + "Barrel and Box/Box_001 Variant.prefab", name)) != null)
+            {
+                Unpack(go);
+                foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+                var b = MeshBounds(go);
+                var box = go.AddComponent<BoxCollider>();
+                box.center = go.transform.InverseTransformPoint(b.center);
+                box.size = b.size;
+            }
+            else
+            {
+                go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.name = name;
+                go.transform.localScale = size;
+                go.GetComponent<Renderer>().sharedMaterial = ctx.mats.crate;
+            }
+            go.transform.SetParent(ctx.props.transform);
+            var bounds = MeshBounds(go);
+            go.transform.position += new Vector3(floorPos.x - bounds.center.x, floorPos.y - bounds.min.y + 0.01f, floorPos.z - bounds.center.z);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = mass;
+            rb.isKinematic = kinematic;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            return go;
+        }
+
+        static GameObject Ball(Ctx ctx, string name, Vector3 center, float radius, float mass, Material mat)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = name;
+            go.transform.SetParent(ctx.props.transform);
+            go.transform.position = center;
+            go.transform.localScale = Vector3.one * radius * 2f;
+            go.GetComponent<Renderer>().sharedMaterial = mat;
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = mass;
+            rb.isKinematic = true;
+            rb.angularDamping = 0.05f;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            return go;
+        }
+
+        /// <summary>A static ramp whose top surface runs from <paramref name="top"/> to <paramref name="bottom"/> (X, Y).</summary>
+        static GameObject Ramp(Ctx ctx, string name, Vector2 top, Vector2 bottom, float depth)
+        {
+            Vector2 d = bottom - top;
+            float length = d.magnitude;
+            float angle = Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg;
+            const float thickness = 0.3f;
+            var go = Box(ctx.room, name, Vector3.zero, new Vector3(length, thickness, depth), ctx.mats.steel);
+            go.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            Vector2 mid = (top + bottom) / 2f;
+            Vector3 down = go.transform.up * (-thickness / 2f);
+            go.transform.position = new Vector3(mid.x, mid.y, 0f) + down;
+            return go;
+        }
+
+        /// <summary>
+        /// Hangs <paramref name="payload"/> from a chain whose top is at <paramref name="top"/>. The chain gets a
+        /// BreakableRope (one hit releases the payload) and a chunky collider that is easy to tap on a phone.
+        /// </summary>
+        static GameObject HangOnChain(string name, Vector3 top, float length, GameObject payload, bool alignPayload = true)
+        {
+            var chain = PlacePrefab(DeepSea + "Chains/Chain_002 Variant.prefab", name);
+            Unpack(chain);
+            var b0 = MeshBounds(chain);
+            chain.transform.localScale = Vector3.Scale(chain.transform.localScale, new Vector3(1f, length / b0.size.y, 1f));
+            AlignTop(chain, top);
+            foreach (var c in chain.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            var b = MeshBounds(chain);
+            var box = chain.AddComponent<BoxCollider>();
+            box.center = chain.transform.InverseTransformPoint(b.center);
+            var ls = chain.transform.lossyScale;
+            box.size = new Vector3(Mathf.Max(b.size.x, 0.35f) / ls.x, b.size.y / ls.y, Mathf.Max(b.size.z, 0.35f) / ls.z);
+
+            if (alignPayload)
+            {
+                var pb = MeshBounds(payload);
+                payload.transform.position += new Vector3(top.x - pb.center.x, b.min.y + 0.05f - pb.max.y, top.z - pb.center.z);
+            }
+
+            var rope = chain.AddComponent<BreakableRope>();
+            rope.payload = payload.GetComponent<Rigidbody>();
+            var props = GameObject.Find("Bulmaca");
+            if (props != null) chain.transform.SetParent(props.transform, true);
+            return payload;
+        }
+
+        static void MakePendulum(Ctx ctx, Vector3 pivot, float length, float period = 2.5f)
+        {
+            Box(ctx.room, "Sarkac Rayi", pivot + Vector3.up * 0.2f, new Vector3(1.2f, 0.3f, 0.6f), ctx.mats.beam);
+
+            var weight = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            weight.name = "Sarkac Agirligi";
+            weight.transform.SetParent(ctx.props.transform);
+            weight.transform.localScale = Vector3.one;
+            weight.transform.position = pivot + Vector3.down * length;
+            weight.GetComponent<Renderer>().sharedMaterial = ctx.mats.steel;
+            var rb = weight.AddComponent<Rigidbody>();
+            rb.mass = 150f;
+            rb.isKinematic = true;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+
+            var rope = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            rope.name = "Sarkac Ipi";
+            rope.transform.SetParent(ctx.props.transform);
+            rope.transform.localScale = new Vector3(0.08f, length / 2f, 0.08f);
+            rope.GetComponent<Renderer>().sharedMaterial = ctx.mats.rope;
+            Object.DestroyImmediate(rope.GetComponent<Collider>());
+            var col = rope.AddComponent<CapsuleCollider>();
+            col.radius = 7.5f; // ~0.6 m in world: the moving rope is easy to tap
+            col.height = 2f;
+            col.isTrigger = false;
+            var kin = rope.AddComponent<Rigidbody>();
+            kin.isKinematic = true; // moved every frame by the pendulum
+            rope.AddComponent<BreakableRope>().payload = rb;
+
+            var p = weight.AddComponent<Pendulum>();
+            p.pivot = pivot;
+            p.length = length;
+            p.amplitude = 45f;
+            p.period = period;
+            p.rope = rope.transform;
+            rope.transform.position = (pivot + weight.transform.position) / 2f;
+        }
+
+        static GameObject Vault(Ctx ctx, string name, Vector3 floorPos, float yaw)
+        {
+            var go = PlacePrefab(AtmDir + "ATM1.prefab", name);
+            if (go == null) return null;
+            Unpack(go);
+            go.transform.SetParent(ctx.props.transform);
+            go.transform.rotation = Quaternion.Euler(0f, yaw, 0f) * go.transform.rotation;
+            var b = MeshBounds(go);
+            go.transform.localScale *= 1.8f / b.size.y; // the model is only ~0.37 m tall
+            b = MeshBounds(go);
+            go.transform.position += new Vector3(floorPos.x - b.center.x, floorPos.y - b.min.y, floorPos.z - b.center.z);
+            foreach (var c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            b = MeshBounds(go);
+            var box = go.AddComponent<BoxCollider>();
+            box.center = go.transform.InverseTransformPoint(b.center);
+            var ls = go.transform.lossyScale;
+            var local = go.transform.InverseTransformVector(b.size);
+            box.size = new Vector3(Mathf.Abs(local.x), Mathf.Abs(local.y), Mathf.Abs(local.z));
+            var vault = go.AddComponent<BonusVault>();
+            vault.banknotePrefabs = new[]
+            {
+                AssetDatabase.LoadAssetAtPath<GameObject>(AtmDir + "Bill1.prefab"),
+                AssetDatabase.LoadAssetAtPath<GameObject>(AtmDir + "Bill2.prefab"),
+            };
+            go.isStatic = true;
+            return go;
+        }
+
+        // ---- prefab helpers --------------------------------------------------------------------------
+
+        static GameObject PlacePrefab(string path, string name)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (prefab == null) { Debug.LogError("LevelBuilder: missing prefab " + path); return null; }
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            if (name != null) go.name = name;
+            return go;
+        }
+
+        static void Unpack(GameObject go)
+        {
+            if (PrefabUtility.IsPartOfPrefabInstance(go))
+                PrefabUtility.UnpackPrefabInstance(go, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        }
+
+        static Bounds MeshBounds(GameObject go)
+        {
+            var renderers = go.GetComponentsInChildren<Renderer>().Where(r => r is MeshRenderer).ToArray();
+            var b = renderers[0].bounds;
+            foreach (var r in renderers) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        static void AlignTop(GameObject go, Vector3 topCenter)
+        {
+            var b = MeshBounds(go);
+            go.transform.position += new Vector3(topCenter.x - b.center.x, topCenter.y - b.max.y, topCenter.z - b.center.z);
+        }
+    }
+}
