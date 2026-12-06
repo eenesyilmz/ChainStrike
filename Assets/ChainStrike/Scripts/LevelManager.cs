@@ -53,7 +53,7 @@ namespace ChainStrike
         public int AmmoLeft => ammo - shotsFired;
         public bool BriefingShowing => Time.time < briefingUntil;
         /// <summary>The story intro or the radio briefing is on screen.</summary>
-        public bool InputBlocked => StoryPanels.BlocksInput || BriefingShowing ||
+        public bool InputBlocked => StoryPanels.BlocksInput || BriefingShowing || SceneTransition.Active ||
                                     (FirstPersonWeapon.Instance != null && FirstPersonWeapon.Instance.IntroPlaying);
         public bool CanShoot => state == State.Playing && AmmoLeft > 0 && !InputBlocked;
 
@@ -149,7 +149,14 @@ namespace ChainStrike
             messageUntil = Time.time + 1.8f;
         }
 
-        public static void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+        /// <summary>Opens the weapon screen; saving there comes back to this level (restarted with the new pistol).</summary>
+        public static void OpenWeaponScreen()
+        {
+            SceneTransition.ReturnScene = SceneManager.GetActiveScene().buildIndex;
+            SceneTransition.Load("WeaponSelect");
+        }
+
+        public static void Restart() => SceneTransition.Load(SceneManager.GetActiveScene().buildIndex);
 
         static bool HasNextLevel
         {
@@ -214,7 +221,8 @@ namespace ChainStrike
             if (fpw != null && fpw.IntroPlaying && !BriefingShowing)
                 GUI.Label(new Rect(0, Screen.height * 0.75f, Screen.width, 60 * s), "Şarjör dolduruluyor…", normal);
             if (GUI.Button(new Rect(Screen.width - 230 * s, 20 * s, 200 * s, 80 * s), "Yeniden", button)) Restart();
-            if (GUI.Button(new Rect(Screen.width - 450 * s, 20 * s, 200 * s, 80 * s), "Menü", button)) SceneManager.LoadScene(0);
+            if (GUI.Button(new Rect(Screen.width - 450 * s, 20 * s, 200 * s, 80 * s), "Menü", button)) SceneTransition.Load(0);
+            if (GUI.Button(new Rect(Screen.width - 670 * s, 20 * s, 200 * s, 80 * s), "Silah", button)) OpenWeaponScreen();
 
             // Hint until the first shot.
             if (shotsFired == 0 && state == State.Playing)
@@ -242,7 +250,7 @@ namespace ChainStrike
                 if (GUI.Button(new Rect(r.x + 50 * s, r.y + h - 130 * s, 310 * s, 90 * s), "Tekrar Oyna", button)) Restart();
                 GUI.enabled = HasNextLevel;
                 if (GUI.Button(new Rect(r.x + w - 360 * s, r.y + h - 130 * s, 310 * s, 90 * s), HasNextLevel ? "Sonraki Bölüm" : "Yakında", button))
-                    SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex + 1);
+                    SceneTransition.Load(SceneManager.GetActiveScene().buildIndex + 1);
                 GUI.enabled = true;
             }
             else

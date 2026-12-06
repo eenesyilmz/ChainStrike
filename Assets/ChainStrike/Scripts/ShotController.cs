@@ -94,7 +94,7 @@ namespace ChainStrike
         static bool IsOverUi(Vector2 screen)
         {
             float s = Screen.height / 1080f;
-            return screen.x > Screen.width - 460 * s && screen.y > Screen.height - 110 * s;
+            return screen.x > Screen.width - 680 * s && screen.y > Screen.height - 110 * s;
         }
     }
 }

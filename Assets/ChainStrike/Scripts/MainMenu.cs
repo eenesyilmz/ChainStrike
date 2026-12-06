@@ -62,19 +62,19 @@ namespace ChainStrike
                 bool unlocked = i == 1 || StarsOf(i - 1) >= 1;
                 GUI.enabled = unlocked;
                 if (GUI.Button(r, unlocked ? $"Bölüm {i}" : $"Bölüm {i}\n(kilitli)", unlocked ? button : locked))
-                    SceneManager.LoadScene(i);
+                    SceneTransition.Load(i);
                 GUI.enabled = true;
                 int st = StarsOf(i);
                 GUI.Label(new Rect(r.x, r.yMax + 5 * s, r.width, 45 * s), new string('★', st) + new string('☆', 3 - st), stars);
             }
 
             if (GUI.Button(new Rect(Screen.width - 520 * s, Screen.height - 120 * s, 480 * s, 80 * s), "Silah ve Kişiselleştirme", button))
-                SceneManager.LoadScene("WeaponSelect");
+            { SceneTransition.ReturnScene = 0; SceneTransition.Load("WeaponSelect"); }
 
             if (GUI.Button(new Rect(40 * s, Screen.height - 120 * s, 360 * s, 80 * s), "Hikayeyi İzle", button))
             {
                 PlayerPrefs.DeleteKey("ChainStrike.Story.Intro");
-                SceneManager.LoadScene(1);
+                SceneTransition.Load(1);
             }
         }
     }

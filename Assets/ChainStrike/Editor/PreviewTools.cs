@@ -280,6 +280,21 @@ namespace ChainStrike.EditorTools
                     }
                 }
 
+                // FIT: the drawn model of barrels and dummies against their physics body (feet / base on the ground).
+                foreach (var t in Object.FindObjectsByType<ExplosiveBarrel>(FindObjectsSortMode.None).Select(x => x.transform)
+                             .Concat(Object.FindObjectsByType<TargetDummy>(FindObjectsSortMode.None).Select(x => x.transform)))
+                {
+                    var rs = t.GetComponentsInChildren<Renderer>().Where(r => r.enabled && !(r is LineRenderer)).ToArray();
+                    var cs = t.GetComponentsInChildren<Collider>().Where(c => c.enabled).ToArray();
+                    if (rs.Length == 0 || cs.Length == 0) continue;
+                    Bounds vb = rs[0].bounds; foreach (var r in rs) vb.Encapsulate(r.bounds);
+                    Bounds cb = cs[0].bounds; foreach (var c in cs) cb.Encapsulate(c.bounds);
+                    float dy = vb.min.y - cb.min.y, dTop = vb.max.y - cb.max.y;
+                    float wRatio = Mathf.Max(vb.size.x, vb.size.z) / Mathf.Max(cb.size.x, cb.size.z, 0.01f);
+                    string flag = Mathf.Abs(dy) > 0.03f || Mathf.Abs(dTop) > 0.15f || wRatio < 0.7f || wRatio > 1.4f ? " !!" : "";
+                    Debug.Log($"[Audit] L{i} FIT {t.name} base {dy:+0.00;-0.00} top {dTop:+0.00;-0.00} width x{wRatio:0.00}{flag}");
+                }
+
                 // SETTLE
                 var bodies = Object.FindObjectsByType<Rigidbody>(FindObjectsSortMode.None).Where(r => !r.isKinematic).ToArray();
                 var start = bodies.Select(r => r.position).ToArray();

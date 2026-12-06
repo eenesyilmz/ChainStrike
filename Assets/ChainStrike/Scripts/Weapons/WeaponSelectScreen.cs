@@ -108,7 +108,7 @@ namespace ChainStrike
             GUI.DrawTexture(right, panel);
             GUILayout.BeginArea(new Rect(right.x + 20 * s, right.y + 15 * s, right.width - 40 * s, right.height - 30 * s));
             Row("DÜRBÜN", ref loadout.optic, catalog.optics, s);
-            Row("NAMLU", ref loadout.muzzle, catalog.muzzles, s);
+            Row("NAMLU / SUSTURUCU", ref loadout.muzzle, catalog.muzzles, s);
             Row("AKSESUAR", ref loadout.accessory, catalog.accessories, s);
             GUILayout.Space(10 * s);
             GUILayout.Label("RENK", header);
@@ -132,7 +132,7 @@ namespace ChainStrike
             if (GUI.Button(new Rect(Screen.width / 2f - 420 * s, Screen.height - 140 * s, 400 * s, 100 * s), "Varsayılana Dön", button))
             { loadout = new WeaponLoadout { pistol = 0, optic = -1, muzzle = -1, accessory = -1, color = 0 }; Rebuild(); }
             if (GUI.Button(new Rect(Screen.width / 2f + 20 * s, Screen.height - 140 * s, 400 * s, 100 * s), "Kaydet ve Dön", button))
-            { loadout.Save(); SceneManager.LoadScene(0); }
+            { loadout.Save(); SceneTransition.Load(SceneTransition.ReturnScene); }
         }
 
         void Row(string label, ref int value, WeaponCatalog.Attachment[] options, float s)

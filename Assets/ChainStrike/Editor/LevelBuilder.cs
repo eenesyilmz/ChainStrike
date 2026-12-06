@@ -26,7 +26,7 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 14;
+        const int LayoutVersion = 15;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -513,6 +513,11 @@ namespace ChainStrike.EditorTools
             sun.type = LightType.Directional;
             sun.intensity = 0.9f;
             sun.shadows = LightShadows.Soft;
+            // Small biases keep shadows attached to feet and barrel bases (no gap under small objects).
+            sun.shadowBias = 0.02f;
+            sun.shadowNormalBias = 0.15f;
+            sun.shadowStrength = 0.85f;
+            sun.shadowResolution = UnityEngine.Rendering.LightShadowResolution.VeryHigh;
             sun.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             sun.transform.SetParent(room.transform);
 
@@ -693,8 +698,16 @@ namespace ChainStrike.EditorTools
             barrel.explodeOnImpact = hanging;
             var visual = AttachVisual(go, DeepSea + "Barrel_001.fbx", 1.0f, fitHeight: true);
             if (visual != null)
+            {
                 foreach (var r in visual.GetComponentsInChildren<Renderer>())
                     r.sharedMaterials = Enumerable.Repeat(ctx.mats.barrel, r.sharedMaterials.Length).ToArray();
+                // Same width as the physics body, so the drawn barrel never pokes into what it touches.
+                var vb = MeshBounds(visual);
+                float ratio = 0.7f / Mathf.Max(vb.size.x, vb.size.z, 0.01f);
+                visual.transform.localScale = Vector3.Scale(visual.transform.localScale, new Vector3(ratio, 1f, ratio));
+                var vb2 = MeshBounds(visual);
+                visual.transform.position += new Vector3(go.transform.position.x - vb2.center.x, 0f, go.transform.position.z - vb2.center.z);
+            }
             return go;
         }
 
