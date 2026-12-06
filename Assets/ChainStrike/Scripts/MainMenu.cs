@@ -68,7 +68,7 @@ namespace ChainStrike
                 GUI.Label(new Rect(r.x, r.yMax + 5 * s, r.width, 45 * s), new string('★', st) + new string('☆', 3 - st), stars);
             }
 
-            if (GUI.Button(new Rect(Screen.width - 520 * s, Screen.height - 120 * s, 480 * s, 80 * s), "Silah ve Kişiselleştirme", button))
+            if (GUI.Button(new Rect(Screen.width - 520 * s, Screen.height - 120 * s, 480 * s, 80 * s), "Silah Odası", button))
             { SceneTransition.ReturnScene = 0; SceneTransition.Load("WeaponSelect"); }
 
             if (GUI.Button(new Rect(Screen.width / 2f - 230 * s, Screen.height - 120 * s, 460 * s, 80 * s), "Nasıl Oynanır?", button))

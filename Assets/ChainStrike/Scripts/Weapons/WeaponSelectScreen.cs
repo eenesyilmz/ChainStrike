@@ -91,7 +91,7 @@ namespace ChainStrike
             float s = Screen.height / 1080f;
             if (title == null || Mathf.Abs(title.fontSize - 64 * s) > 1f) BuildStyles(s);
 
-            GUI.Label(new Rect(0, 20 * s, Screen.width, 90 * s), "SİLAH VE KİŞİSELLEŞTİRME", title);
+            GUI.Label(new Rect(0, 20 * s, Screen.width, 90 * s), "SİLAH ODASI", title);
 
             // Left: pistols.
             var left = new Rect(30 * s, 140 * s, Screen.width * 0.25f, Screen.height - 300 * s);

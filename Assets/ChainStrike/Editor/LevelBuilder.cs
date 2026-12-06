@@ -27,7 +27,7 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 26;
+        const int LayoutVersion = 27;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 10).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -54,14 +54,23 @@ namespace ChainStrike.EditorTools
             {
                 if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
                 BuildAll();
-                EditorSceneManager.OpenScene(LevelPaths[0]);
+                EditorSceneManager.OpenScene(MenuPath);
+                UseMenuAsPlayStart();
                 return;
             }
 
-            // The editor sometimes starts on an empty "Untitled" scene: open the first level instead.
+            // The editor sometimes starts on an empty "Untitled" scene: open the menu instead.
             var active = EditorSceneManager.GetActiveScene();
-            if (string.IsNullOrEmpty(active.path) && !active.isDirty && System.IO.File.Exists(LevelPaths[0]))
-                EditorSceneManager.OpenScene(LevelPaths[0]);
+            if (string.IsNullOrEmpty(active.path) && !active.isDirty && System.IO.File.Exists(MenuPath))
+                EditorSceneManager.OpenScene(MenuPath);
+            UseMenuAsPlayStart();
+        }
+
+        /// <summary>Play in the editor always starts at the main menu, whichever scene is open for editing (like the built game).</summary>
+        static void UseMenuAsPlayStart()
+        {
+            var menu = AssetDatabase.LoadAssetAtPath<SceneAsset>(MenuPath);
+            if (menu != null && EditorSceneManager.playModeStartScene != menu) EditorSceneManager.playModeStartScene = menu;
         }
 
         [MenuItem("Chain Strike/Hikaye Kaydını Sıfırla")]
