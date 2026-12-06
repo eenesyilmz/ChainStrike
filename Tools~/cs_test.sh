@@ -11,7 +11,7 @@ R=/opt/unity/cs-autotest.txt
 # GUIDs stay stable; everything else in Assets/ChainStrike mirrors the main project.
 rsync -a --delete "$SRC/Assets/ChainStrike/" "$T/Assets/ChainStrike/" \
   --exclude Scenes --exclude Scenes.meta --exclude Materials --exclude Materials.meta \
-  --exclude Animation --exclude Animation.meta --exclude 'WeaponCatalog.asset*'
+  --exclude Animation --exclude Animation.meta --exclude Resources --exclude Resources.meta --exclude 'WeaponCatalog.asset*'
 
 CHAINSTRIKE_BUILD=/opt/unity/build/ChainStrike/ChainStrike.x86_64 XDG_CACHE_HOME=/opt/unity/cache UPM_CACHE_ROOT=/opt/unity/upm-cache TMPDIR=/opt/unity/tmp \
   /opt/unity/editors/6000.0.85f2/Editor/Unity -batchmode -quit -projectPath "$T" \
@@ -28,7 +28,7 @@ cat "$R"
 grep -E "Exception" /opt/unity/cs-player.log | sort | uniq -c | head -8
 
 if [ $status -eq 0 ]; then
-  for p in Scenes Scenes.meta Materials Materials.meta Animation Animation.meta WeaponCatalog.asset WeaponCatalog.asset.meta; do
+  for p in Scenes Scenes.meta Materials Materials.meta Animation Animation.meta Resources Resources.meta WeaponCatalog.asset WeaponCatalog.asset.meta; do
     [ -e "$T/Assets/ChainStrike/$p" ] && rsync -a "$T/Assets/ChainStrike/$p" "$SRC/Assets/ChainStrike/"
   done
   cp "$T/ProjectSettings/TagManager.asset" "$T/ProjectSettings/EditorBuildSettings.asset" "$SRC/ProjectSettings/"

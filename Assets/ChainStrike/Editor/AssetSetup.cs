@@ -30,7 +30,37 @@ namespace ChainStrike.EditorTools
             ConvertMaterials();
             BuildArmsController();
             BuildCatalog();
+            BuildSfxBank();
             AssetDatabase.SaveAssets();
+        }
+
+        // ---- sound effects -----------------------------------------------------------------------------
+
+        const string SfxBankPath = "Assets/ChainStrike/Resources/SfxBank.asset";
+
+        /// <summary>Fills Resources/SfxBank.asset with the Infima pack's explosion, debris, impact and target sounds.</summary>
+        static void BuildSfxBank()
+        {
+            string sfx = Infima + "Audio/SFX/";
+            AudioClip One(string path) => AssetDatabase.LoadAssetAtPath<AudioClip>(sfx + path);
+            AudioClip[] Many(string folder, string prefix) => AssetDatabase.FindAssets("t:AudioClip", new[] { sfx.TrimEnd('/') + "/" + folder })
+                .Select(AssetDatabase.GUIDToAssetPath).Where(p => System.IO.Path.GetFileName(p).StartsWith(prefix)).OrderBy(p => p)
+                .Select(AssetDatabase.LoadAssetAtPath<AudioClip>).ToArray();
+
+            if (!AssetDatabase.IsValidFolder("Assets/ChainStrike/Resources")) AssetDatabase.CreateFolder("Assets/ChainStrike", "Resources");
+            var bank = AssetDatabase.LoadAssetAtPath<SfxBank>(SfxBankPath);
+            if (bank == null) { bank = ScriptableObject.CreateInstance<SfxBank>(); AssetDatabase.CreateAsset(bank, SfxBankPath); }
+            bank.explosion = Many("Explosives", "S_Explosion_");
+            bank.chainSnap = Many("Debris", "S_Debris_Metal_");
+            bank.glassBreak = bank.chainSnap;
+            bank.woodCrack = One("Impacts/S_Thud.wav");
+            bank.bulletImpact = Many("Impacts", "S_WEP_Impact_Bullet_");
+            bank.heavyImpact = One("Impacts/S_Tank_Impact.wav");
+            bank.vaultOpen = One("Target/S_TargetGoUp.wav");
+            bank.platformClick = One("Target/S_TargetGoDown.wav");
+            EditorUtility.SetDirty(bank);
+            Debug.Log($"AssetSetup: SfxBank explosion={bank.explosion.Length} debris={bank.chainSnap.Length} bullet={bank.bulletImpact.Length} " +
+                      $"thud={bank.woodCrack != null} tank={bank.heavyImpact != null} up={bank.vaultOpen != null} down={bank.platformClick != null}");
         }
 
         // ---- materials ---------------------------------------------------------------------------------

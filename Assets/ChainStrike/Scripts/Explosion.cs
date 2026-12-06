@@ -15,6 +15,7 @@ namespace ChainStrike
         public static void Detonate(Vector3 center, float radius, float push, GameObject source)
         {
             SpawnFlash(center, radius);
+            Sfx.Explosion(center);
 
             var handled = new HashSet<Object>();
             foreach (var col in Physics.OverlapSphere(center, radius, ~0, QueryTriggerInteraction.Ignore))

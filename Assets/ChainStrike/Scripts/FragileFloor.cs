@@ -24,7 +24,7 @@ namespace ChainStrike
             if (broken) return;
             hits++;
             if (hits >= HitsToBreak) Break();
-            else ShowCrack();
+            else { ShowCrack(); Sfx.WoodCrack(point); }
         }
 
         void OnCollisionEnter(Collision collision)
@@ -45,6 +45,7 @@ namespace ChainStrike
         {
             if (broken) return;
             broken = true;
+            if (kind == Kind.Glass) Sfx.GlassBreak(transform.position); else Sfx.WoodCrack(transform.position);
 
             var renderer = GetComponentInChildren<Renderer>();
             var bounds = renderer != null ? renderer.bounds : new Bounds(transform.position, Vector3.one);

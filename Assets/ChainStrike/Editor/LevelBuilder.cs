@@ -27,7 +27,7 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 25;
+        const int LayoutVersion = 26;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 10).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();

@@ -41,7 +41,17 @@ namespace ChainStrike
             return Vector3.Lerp(pointB, pointA, t / Travel);
         }
 
-        void FixedUpdate() => body.MovePosition(PositionAt(Time.time - startTime));
+        float lastPhase = -1f;
+
+        void FixedUpdate()
+        {
+            float elapsed = Time.time - startTime;
+            body.MovePosition(PositionAt(elapsed));
+            // A soft mechanical click each time the platform reaches an end.
+            float phase = elapsed % Cycle, arriveB = waitAtEnds + Travel;
+            if (lastPhase >= 0f && ((lastPhase < arriveB && phase >= arriveB) || phase < lastPhase)) Sfx.PlatformClick(body.position);
+            lastPhase = phase;
+        }
 
         /// <summary>Seconds until the platform is next in the middle of its wait at point A.</summary>
         public float SecondsUntilCenteredAtA()

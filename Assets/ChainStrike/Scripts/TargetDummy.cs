@@ -44,6 +44,7 @@ namespace ChainStrike
 
         public void OnShot(Vector3 point, Vector3 direction)
         {
+            Sfx.BulletImpact(point); // the bullet bounces off the armour
             LevelManager.Instance?.ReportIneffectiveShot(point);
         }
 
@@ -51,6 +52,7 @@ namespace ChainStrike
         {
             if (IsDead) return;
             IsDead = true;
+            Sfx.HeavyImpact(transform.position + Vector3.up * 0.9f);
             Shatter();
             LevelManager.Instance?.ReportDummyDestroyed(this);
             gameObject.SetActive(false);

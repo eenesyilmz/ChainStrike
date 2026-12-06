@@ -24,6 +24,7 @@ namespace ChainStrike
         {
             if (broken) return;
             broken = true;
+            Sfx.ChainSnap(transform.position);
 
             if (payload != null)
             {

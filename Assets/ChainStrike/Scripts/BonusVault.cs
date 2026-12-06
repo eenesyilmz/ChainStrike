@@ -15,7 +15,7 @@ namespace ChainStrike
 
         public bool Opened => opened;
 
-        public void OnShot(Vector3 point, Vector3 direction) { }
+        public void OnShot(Vector3 point, Vector3 direction) => Sfx.BulletImpact(point);
 
         void OnCollisionEnter(Collision collision)
         {
@@ -28,6 +28,7 @@ namespace ChainStrike
         {
             if (opened) return;
             opened = true;
+            Sfx.VaultOpen(transform.position);
             SpillBanknotes();
             LevelManager.Instance?.ReportBonusOpened();
         }
