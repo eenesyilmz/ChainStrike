@@ -471,6 +471,22 @@ namespace ChainStrike.EditorTools
             Snap(all[0], "insurgent_side.png", new Vector3(1f, 0.15f, -0.3f), total, 1200, 700);
         }
 
+        /// <summary>Each intro stand as the showcase camera sees it (intro_NN.png).</summary>
+        public static void RenderIntro()
+        {
+            EditorSceneManager.OpenScene("Assets/ChainStrike/Scenes/Intro.unity");
+            var show = Object.FindAnyObjectByType<IntroShowcase>();
+            show.cam.aspect = 16f / 9f;
+            for (int i = 0; i < show.cards.Length; i++)
+            {
+                var c = show.cards[i];
+                Vector3 f = c.focus.position;
+                show.cam.transform.position = new Vector3(f.x, c.height, f.z - c.distance);
+                show.cam.transform.LookAt(f + Vector3.up * 0.3f);
+                RenderCameras($"intro_{i + 1:00}.png", show.cam);
+            }
+        }
+
         /// <summary>Renders several cameras into one image, in order (e.g. world, then view model).</summary>
         public static void RenderCameras(string file, params Camera[] cams)
         {

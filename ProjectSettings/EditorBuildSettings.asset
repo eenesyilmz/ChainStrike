@@ -41,5 +41,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/ChainStrike/Scenes/WeaponSelect.unity
     guid: 51c6fef1c047b4bdbacd49b040d9f9b7
+  - enabled: 1
+    path: Assets/ChainStrike/Scenes/Intro.unity
+    guid: bf2ab70dc8819c216b71979899208a4c
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

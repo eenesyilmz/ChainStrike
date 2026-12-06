@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -26,12 +27,13 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 22;
+        const int LayoutVersion = 25;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 10).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
         const string MenuPath = Scenes + "Menu.unity";
         const string WeaponSelectPath = Scenes + "WeaponSelect.unity";
+        const string IntroPath = Scenes + "Intro.unity";
         const string Garage = "Assets/AssetsStore/Garage_props/Assets/Prefabs/";
         const string DoorPack = "Assets/AN Interactive Physical Door Pack/Prefabs/";
 
@@ -94,12 +96,14 @@ namespace ChainStrike.EditorTools
             BuildLevel08();
             BuildLevel09();
             BuildLevel10();
+            BuildIntro();
+            // Level n must stay at build index n (the menu and "next level" rely on it); extra scenes go last.
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(MenuPath, true) }
                 .Concat(LevelPaths.Select(p => new EditorBuildSettingsScene(p, true)))
-                .Concat(new[] { new EditorBuildSettingsScene(WeaponSelectPath, true) }).ToArray();
+                .Concat(new[] { new EditorBuildSettingsScene(WeaponSelectPath, true), new EditorBuildSettingsScene(IntroPath, true) }).ToArray();
             AssetDatabase.SaveAssets();
             EditorPrefs.SetInt(VersionKey, LayoutVersion);
-            Debug.Log("LevelBuilder: menu + 7 levels built");
+            Debug.Log("LevelBuilder: menu + 10 levels + intro built");
         }
 
         /// <summary>Batch mode: build all scenes, then a Linux player for the automatic test.</summary>
@@ -545,6 +549,233 @@ namespace ChainStrike.EditorTools
             Save(ctx, 10);
         }
 
+        // =================================================================================================
+        // Intro – "Nasıl Oynanır?": one stand per game piece along a long hall; the camera visits each in turn and
+        // the piece is shot for real so the player sees what it does.
+        // =================================================================================================
+
+        public static void BuildIntro()
+        {
+            const int count = 14;
+            const float spacing = 11f; // explosions (5 m) never reach the next stand
+            var ctx = Begin(count * spacing + 10f, 7f);
+            float X(int i) => -(count - 1) * spacing / 2f + i * spacing;
+            var cards = new List<IntroShowcase.Card>();
+            var spinners = new List<Transform>();
+            Color red = new Color(0.95f, 0.3f, 0.2f), blue = new Color(0.3f, 0.6f, 1f), gold = new Color(1f, 0.72f, 0.18f),
+                  glass = new Color(0.6f, 0.9f, 1f), wood = new Color(0.8f, 0.55f, 0.3f), steel = new Color(0.75f, 0.78f, 0.82f);
+
+            Transform Focus(int i, float y)
+            {
+                var t = new GameObject("Odak " + (i + 1)).transform;
+                t.position = new Vector3(X(i), y, 0f);
+                var lamp = new GameObject("Stant Isigi " + (i + 1)).AddComponent<Light>();
+                lamp.type = LightType.Point;
+                lamp.range = 9f;
+                lamp.intensity = 1.6f;
+                lamp.color = new Color(1f, 0.93f, 0.82f);
+                lamp.transform.position = new Vector3(X(i), 4.8f, -2.5f);
+                return t;
+            }
+            IntroShowcase.Card Card(int i, string title, string body, string onShot, Color accent, float focusY, float distance, params (GameObject, float)[] shots)
+            {
+                var c = new IntroShowcase.Card { title = title, body = body, onShot = onShot, accent = accent, focus = Focus(i, focusY), distance = distance, height = focusY + 0.9f,
+                    shots = shots.Select(x => new IntroShowcase.Shot { target = x.Item1, delay = x.Item2 }).ToArray() };
+                cards.Add(c);
+                return c;
+            }
+            GameObject Chain(string name, float x, float bottomY, GameObject payload) =>
+                HangOnChain(name, new Vector3(x, ctx.beamBottom, 0f), ctx.beamBottom - bottomY, payload);
+
+            // 1 – guard
+            int n = 0; float x0 = X(n);
+            var guard = Dummy(ctx, "Tanitim Muhafiz", new Vector3(x0, 0f, 0f));
+            Card(n, "Kara Kanca Muhafızı",
+                "Çetenin silahlı adamları. Bölümü geçmek için hepsini etkisiz hale getirmelisin.",
+                "Hiçbir şey olmaz: zırhları mermiyi durdurur. Onları ancak düşen, ezen ya da patlayan bir şey yok eder.",
+                red, 1.2f, 5.5f, (guard, 1.4f));
+
+            // 2 – worker
+            n = 1; x0 = X(n);
+            Dummy(ctx, "Tanitim Isci", new Vector3(x0, 0f, 0f), civilian: true);
+            Card(n, "Tersane İşçisi",
+                "Turuncu yelekli işçiler bizim insanlarımız. Bir işçiye zarar gelirse bölüm biter.",
+                "Asla vurma. Patlamaların ve düşen yüklerin menzilinden de uzak tut.",
+                blue, 1.2f, 5.5f);
+
+            // 3 – chain and hanging load
+            n = 2; x0 = X(n);
+            Dummy(ctx, "Tanitim Muhafiz 2", new Vector3(x0, 0f, 0f));
+            var crate = MakeCrate(ctx, "Tanitim Sandik", Vector3.zero, new Vector3(0.8f, 0.75f, 0.8f), 150f, useModel: true);
+            Chain("Tanitim Zincir", x0, 3.2f, crate);
+            var chain = GameObject.Find("Tanitim Zincir");
+            Card(n, "Zincir ve Asılı Yük",
+                "Tavana asılı zincirler sandık, örs ya da varil taşır. Bulmacaların çoğu bir zincirle başlar.",
+                "Zincir kopar, yük düşer ve altındaki muhafızı ezer.",
+                steel, 2.6f, 7.5f, (chain, 1.8f));
+
+            // 4 – explosive barrel
+            n = 3; x0 = X(n);
+            var barrel = Barrel(ctx, "Tanitim Varil", new Vector3(x0 - 0.8f, 0f, 0f));
+            Dummy(ctx, "Tanitim Muhafiz 3", new Vector3(x0 + 0.6f, 0f, 0f));
+            Dummy(ctx, "Tanitim Muhafiz 4", new Vector3(x0 + 1.5f, 0f, 0f));
+            Card(n, "Patlayıcı Varil",
+                "Kırmızı variller yakıt dolu. Patlaması 5 metre içindeki her şeyi etkiler.",
+                "Patlar: menzildeki muhafızlar (ve işçiler!) yok olur, camlar kırılır, zincirler kopar, öteki variller de patlar.",
+                red, 1.2f, 6.5f, (barrel, 2.0f));
+
+            // 5 – hanging barrel
+            n = 4; x0 = X(n);
+            var hb = Barrel(ctx, "Tanitim Asili Varil", Vector3.zero, hanging: true);
+            Chain("Tanitim Varil Zinciri", x0, 3.4f, hb);
+            var hbChain = GameObject.Find("Tanitim Varil Zinciri");
+            Dummy(ctx, "Tanitim Muhafiz 5", new Vector3(x0 + 1.2f, 0f, 0f));
+            Card(n, "Asılı Varil",
+                "Zincire asılı yakıt varili. Nereye düşeceği, ne yapacağını belirler.",
+                "Zincir kopar; varil yere ya da bir muhafıza çarptığı anda patlar.",
+                red, 2.6f, 7.5f, (hbChain, 1.8f));
+
+            // 6 – glass floor
+            n = 5; x0 = X(n);
+            var glassFloor = Fragile(ctx, "Tanitim Cam", FragileFloor.Kind.Glass, centerX: x0, topY: 2.6f, width: 2.2f);
+            Dummy(ctx, "Tanitim Muhafiz 6", new Vector3(x0, 2.6f, 0f));
+            Card(n, "Cam Zemin",
+                "İnce cam platformlar ve raflar. Üstünde duran muhafızlar güvende sanır kendini.",
+                "Tek atışta kırılır; üstündeki düşer. Yüksekten düşen muhafız yok olur.",
+                glass, 2.2f, 7f, (glassFloor, 1.8f));
+
+            // 7 – wooden floor
+            n = 6; x0 = X(n);
+            var woodFloor = Fragile(ctx, "Tanitim Ahsap", FragileFloor.Kind.Wood, centerX: x0, topY: 2.6f, width: 2.2f);
+            Dummy(ctx, "Tanitim Muhafiz 7", new Vector3(x0, 2.6f, 0f));
+            Card(n, "Ahşap Zemin",
+                "Ahşap platformlar camdan dayanıklıdır.",
+                "İki atışta kırılır: ilk atış yalnızca çatlatır, ikincisi düşürür.",
+                wood, 2.2f, 7f, (woodFloor, 1.8f), (woodFloor, 3.0f));
+
+            // 8 – rolling barrel and chock
+            n = 7; x0 = X(n);
+            Vector2 ra = new Vector2(x0 - 4.0f, 2.4f), rb = new Vector2(x0, 0f);
+            Ramp(ctx, "Tanitim Rampa", ra, rb, 2.4f);
+            Box(ctx.room, "Tanitim Rampa Kaide", new Vector3(x0 - 4.6f, 1.12f, 0f), new Vector3(1.2f, 2.24f, 2.4f), ctx.mats.steel);
+            RollingBarrel(ctx, "Tanitim Yatik Varil", ra, rb, 0.6f);
+            var chock = Chock(ctx, "Tanitim Takoz", ra, rb, 0.6f);
+            Dummy(ctx, "Tanitim Muhafiz 8", new Vector3(x0 + 1.6f, 0f, 0f));
+            Card(n, "Yatık Varil ve Takoz",
+                "Rampada yan yatmış bir yakıt varilini ahşap bir takoz tutuyor.",
+                "Takoz iki atışta kırılır; varil yuvarlanır ve çarptığı yerde patlar. Varili vurursan olduğu yerde patlar.",
+                wood, 1.4f, 8f, (chock, 1.8f), (chock, 2.7f));
+
+            // 9 – iron ball and glass gate
+            n = 8; x0 = X(n);
+            Vector2 ga = new Vector2(x0 - 4.2f, 3.4f), gb = new Vector2(x0 + 0.8f, 0f);
+            Ramp(ctx, "Tanitim Gulle Rampasi", ga, gb, 2.4f);
+            Box(ctx.room, "Tanitim Gulle Kaide", new Vector3(x0 - 4.8f, 1.62f, 0f), new Vector3(1.2f, 3.24f, 2.4f), ctx.mats.steel);
+            var ball = Ball(ctx, "Tanitim Gulle", OnRamp(ga, gb, 0.7f, 0.5f), 0.45f, 150f, ctx.mats.steel);
+            HangOnChain("Tanitim Gulle Zinciri", new Vector3(ball.transform.position.x, ctx.beamBottom, 0f), ctx.beamBottom - (ball.transform.position.y + 0.45f), ball, alignPayload: false);
+            var ballChain = GameObject.Find("Tanitim Gulle Zinciri");
+            Vector3 gp = OnRamp(ga, gb, 2.9f, 0f);
+            var gate = GlassGate(ctx, "Tanitim Cam Kapak", new Vector2(gp.x, gp.y - 0.05f), 1.2f);
+            Dummy(ctx, "Tanitim Muhafiz 9", new Vector3(x0 + 2.2f, 0f, 0f));
+            Box(ctx.room, "Tanitim Gulle Durdurucu", new Vector3(x0 + 4.2f, 0.5f, 0f), new Vector3(0.5f, 1.0f, 2.4f), ctx.mats.steel); // keeps the ball off the next stand
+            Card(n, "Çelik Gülle ve Cam Kapak",
+                "Ağır demir gülle yuvarlanır, ezer ve çarptığı varili patlatır. Cam kapaklar onu yolda durdurur.",
+                "Zinciri kesersen gülle yuvarlanır ve kapakta durur. Kapağı vurunca yoluna devam eder.",
+                steel, 1.8f, 8.5f, (ballChain, 1.4f), (gate, 4.2f));
+
+            // 10 – sea mine
+            n = 9; x0 = X(n);
+            var mine = Ball(ctx, "Tanitim Mayin", Vector3.zero, 0.45f, 100f, ctx.mats.explosive);
+            var mineBarrel = mine.AddComponent<ExplosiveBarrel>();
+            mineBarrel.explodeOnImpact = true;
+            mineBarrel.radius = 3f;
+            Chain("Tanitim Mayin Zinciri", x0, 3.2f, mine);
+            var mineChain = GameObject.Find("Tanitim Mayin Zinciri");
+            Dummy(ctx, "Tanitim Muhafiz 10", new Vector3(x0 + 1.1f, 0f, 0f));
+            Card(n, "Deniz Mayını",
+                "Zincirli deniz mayını. Varilden küçük ama çok hassas.",
+                "Zincir kopunca düşer; neye çarparsa çarpsın patlar. Etki alanı 3 metre.",
+                red, 2.4f, 7f, (mineChain, 1.8f));
+
+            // 11 – pendulum
+            n = 10; x0 = X(n);
+            MakePendulum(ctx, pivot: new Vector3(x0, 5.6f, 0f), length: 3.4f, period: 3f);
+            var rope = GameObject.Find("Sarkac Ipi");
+            Card(n, "Sarkaç",
+                "Durmadan sallanan ağır bir gülle.",
+                "İpini kestiğin an hangi yöne gidiyorsa oraya uçar. Doğru anı bekle.",
+                steel, 3.0f, 8f, (rope, 3.2f));
+
+            // 12 – moving platform
+            n = 11; x0 = X(n);
+            var platform = Box(ctx.room, "Tanitim Platform", new Vector3(x0, 1.6f, 0f), new Vector3(2.6f, 0.3f, 2.0f), ctx.mats.wood);
+            platform.isStatic = false;
+            platform.AddComponent<Rigidbody>().isKinematic = true;
+            var mp = platform.AddComponent<MovingPlatform>();
+            mp.pointA = new Vector3(x0 - 1.8f, 1.6f, 0f);
+            mp.pointB = new Vector3(x0 + 1.8f, 1.6f, 0f);
+            mp.speed = 1.5f;
+            mp.waitAtEnds = 0.6f;
+            Card(n, "Hareketli Platform",
+                "Raylar üzerinde gidip gelen bir yük platformu.",
+                "Mermi işlemez. Boşluğu kapattığı anı kolla ve bir şeyi üstünden geçir.",
+                wood, 1.6f, 6.5f);
+
+            // 13 – cash chest
+            n = 12; x0 = X(n);
+            Vault(ctx, "Tanitim Kasa", new Vector3(x0, 0f, 0f), 180f);
+            var drop = MakeCrate(ctx, "Tanitim Kasa Sandigi", Vector3.zero, new Vector3(0.7f, 0.7f, 0.7f), 80f, useModel: true);
+            Chain("Tanitim Kasa Zinciri", x0, 3.6f, drop);
+            var vaultChain = GameObject.Find("Tanitim Kasa Zinciri");
+            Card(n, "Haraç Kasası",
+                "Çetenin para kasası. Mermi işlemez.",
+                "Açmak için zincirleme sırasında üstüne bir şey düşmeli ya da çarpmalı. Açarsan üçüncü yıldız senin.",
+                gold, 2.2f, 7.5f, (vaultChain, 1.8f));
+
+            // 14 – the pistol
+            n = 13; x0 = X(n);
+            var pedestal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            pedestal.name = "Tanitim Kaide";
+            pedestal.transform.position = new Vector3(x0, 0.5f, 0f);
+            pedestal.transform.localScale = new Vector3(1.0f, 0.5f, 1.0f);
+            pedestal.GetComponent<Renderer>().sharedMaterial = ctx.mats.steel;
+            var stand = new GameObject("Tanitim Silah Standi").transform;
+            stand.position = new Vector3(x0, 1.6f, 0f);
+            var catalog = AssetDatabase.LoadAssetAtPath<WeaponCatalog>(AssetSetup.CatalogPath);
+            if (catalog != null)
+            {
+                var gun = WeaponAssembler.Build(catalog, new WeaponLoadout { pistol = 2, optic = 0, muzzle = 0, accessory = -1, color = 0 }.Clamped(catalog), stand);
+                if (gun.laser != null) gun.laser.enabled = false;
+                var gb2 = MeshBounds(gun.root);
+                gun.root.transform.localScale *= 1.1f / Mathf.Max(gb2.size.x, gb2.size.z, 0.01f);
+                gb2 = MeshBounds(gun.root);
+                gun.root.transform.position += stand.position - gb2.center;
+            }
+            spinners.Add(stand);
+            Card(n, "Tabancan",
+                "Sağ tık: nişan al. Mermin sınırlı, her atışı düşün. Az mermiyle bitirirsen daha çok yıldız alırsın.",
+                "Silah odasında tabanca, dürbün, susturucu ve renk seçebilirsin. Görünüm değişir, bulmacalar aynı kalır.",
+                gold, 1.6f, 4.5f);
+
+            // Camera and the showcase driver.
+            var camGo = new GameObject("Main Camera");
+            camGo.tag = "MainCamera";
+            var cam = camGo.AddComponent<Camera>();
+            cam.fieldOfView = 50f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.12f, 0.13f, 0.16f);
+            camGo.AddComponent<AudioListener>();
+            camGo.transform.position = new Vector3(X(0) - 6f, 3f, -8f);
+            camGo.transform.LookAt(new Vector3(X(0), 1.2f, 0f));
+
+            var show = new GameObject("Tanitim").AddComponent<IntroShowcase>();
+            show.cam = cam;
+            show.bulletMaterial = ctx.mats.bullet;
+            show.cards = cards.ToArray();
+            show.spinners = spinners.ToArray();
+            EditorSceneManager.SaveScene(ctx.scene, IntroPath);
+        }
+
         // ---- rolling pieces ----------------------------------------------------------------------------
 
         /// <summary>A point <paramref name="along"/> metres down a ramp's surface from <paramref name="a"/> (towards <paramref name="b"/>), raised <paramref name="up"/> along its normal.</summary>
@@ -946,7 +1177,7 @@ namespace ChainStrike.EditorTools
             rb.angularDamping = 0.05f;
             rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;
-            if (name == "Mayin") AttachVisual(go, DeepSea + "Naval_Mine_001.fbx", radius * 2.1f, fitHeight: false, center: true);
+            if (name.EndsWith("Mayin")) AttachVisual(go, DeepSea + "Naval_Mine_001.fbx", radius * 2.1f, fitHeight: false, center: true);
             return go;
         }
 
