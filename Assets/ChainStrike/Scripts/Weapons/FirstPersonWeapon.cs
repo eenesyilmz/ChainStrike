@@ -8,7 +8,7 @@ namespace ChainStrike
     /// screen, animated with the Infima handgun clips.
     ///  - Level start: the pistol is drawn and loaded (reload animation); the ammo counter fills as the magazine
     ///    goes in. Shooting is blocked until then.
-    ///  - Aiming: hold the right mouse button (or toggle the on-screen NİŞAN button). The camera turns to where the
+    ///  - Aiming: hold the right mouse button . The camera turns to where the
     ///    pointer was, zooms in (more with an optic) and can be panned with the mouse / a finger; shots go to the
     ///    screen centre. Releasing returns to the fixed view.
     ///  - Firing plays the fire animation, a muzzle flash and the shot sound.
@@ -432,16 +432,8 @@ namespace ChainStrike
 
         // ---- on-screen aim button and crosshair -----------------------------------------------------------
 
-        static Rect AimButtonRect(float s) => new Rect(Screen.width - 260 * s, Screen.height - 190 * s, 220 * s, 150 * s);
-
-        /// <summary>True if a screen position (bottom-left origin) is over the aim button.</summary>
-        public static bool IsOverAimButton(Vector2 screenPos)
-        {
-            float s = Screen.height / 1080f;
-            return AimButtonRect(s).Contains(new Vector2(screenPos.x, Screen.height - screenPos.y));
-        }
-
-        GUIStyle aimStyle;
+        /// <summary>The on-screen aim button was removed (aiming is on the right mouse button); kept so callers still compile.</summary>
+        public static bool IsOverAimButton(Vector2 screenPos) => false;
 
         void OnGUI()
         {
@@ -449,10 +441,6 @@ namespace ChainStrike
             var lm = LevelManager.Instance;
             if (lm != null && lm.CurrentState != LevelManager.State.Playing) return;
             float s = Screen.height / 1080f;
-
-            aimStyle ??= new GUIStyle(GUI.skin.button) { fontStyle = FontStyle.Bold };
-            aimStyle.fontSize = Mathf.RoundToInt(36 * s);
-            if (GUI.Button(AimButtonRect(s), aimToggle ? "NİŞANI\nBIRAK" : "NİŞAN", aimStyle)) aimToggle = !aimToggle;
 
             // Crosshair: at the screen centre while aiming, at the pointer otherwise.
             Vector2 c;
