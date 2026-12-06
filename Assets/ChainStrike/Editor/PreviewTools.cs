@@ -421,6 +421,30 @@ namespace ChainStrike.EditorTools
             Object.DestroyImmediate(camGo);
         }
 
+        /// <summary>The Insurgent Lite prefabs side by side, from the front (sizes and hierarchy logged).</summary>
+        public static void RenderInsurgent()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            Light();
+            const string dir = "Assets/ArtStore3D/Insurgent Lite(LITE)/Prefab/";
+            float x = 0f;
+            var all = new List<GameObject>();
+            foreach (var n in new[] { "Insurgent_Lite", "Insurgent_Pose", "Ak47" })
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(dir + n + ".prefab"));
+                go.transform.position = new Vector3(x, 0f, 0f);
+                var b = Bounds(go);
+                Debug.Log($"[Insurgent] {n} size={b.size} min={b.min} renderers={go.GetComponentsInChildren<Renderer>().Length} animator={go.GetComponentInChildren<Animator>() != null}");
+                foreach (var r in go.GetComponentsInChildren<Renderer>())
+                    Debug.Log($"[Insurgent]   {r.name} {r.GetType().Name} mats={string.Join(",", r.sharedMaterials.Select(m => m ? m.name + "/" + m.shader.name : "null"))}");
+                x += Mathf.Max(b.size.x, 0.8f) + 0.6f;
+                all.Add(go);
+            }
+            Bounds total = Bounds(all[0]); foreach (var g in all) total.Encapsulate(Bounds(g));
+            Snap(all[0], "insurgent_front.png", new Vector3(0f, 0.15f, -1f), total, 1200, 700);
+            Snap(all[0], "insurgent_side.png", new Vector3(1f, 0.15f, -0.3f), total, 1200, 700);
+        }
+
         /// <summary>Renders several cameras into one image, in order (e.g. world, then view model).</summary>
         public static void RenderCameras(string file, params Camera[] cams)
         {

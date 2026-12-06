@@ -26,7 +26,7 @@ namespace ChainStrike.EditorTools
         const string DeepSeaTexture = "Assets/Daniel Mistage/STYLIZED Fantasy Deep Sea Hunter's Station/Textures/TEXTURE.png";
 
         // Bump when any level layout changes: the open editor then rebuilds every scene by itself once.
-        const int LayoutVersion = 15;
+        const int LayoutVersion = 16;
         const string VersionKey = "ChainStrike.Layout.BuiltVersion";
 
         static readonly string[] LevelPaths = Enumerable.Range(1, 7).Select(i => $"{Scenes}Level_{i:00}.unity").ToArray();
@@ -953,7 +953,50 @@ namespace ChainStrike.EditorTools
         }
 
         /// <summary>One of the gang's armoured mechanical guards (bullets bounce off): red armour, glowing visor.</summary>
+        const string InsurgentPose = "Assets/ArtStore3D/Insurgent Lite(LITE)/Prefab/Insurgent_Pose.prefab";
+
+        /// <summary>
+        /// Gang guard: the Insurgent Lite character holding an AK-47 (one copy from the posed prefab, which keeps
+        /// its three detail levels side by side), facing the camera, feet on the dummy's feet, 1.8 m tall.
+        /// Falls back to the blocky procedural guard if the pack is missing.
+        /// </summary>
         static void BuildGuard(Ctx ctx, Transform root)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(InsurgentPose);
+            if (prefab == null) { BuildGuardProcedural(ctx, root); return; }
+            var inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            Unpack(inst);
+            var renderers = inst.GetComponentsInChildren<Renderer>();
+            var keep = renderers.FirstOrDefault(r => r.name.EndsWith("0")) ?? renderers.FirstOrDefault();
+            if (keep == null) { Object.DestroyImmediate(inst); BuildGuardProcedural(ctx, root); return; }
+
+            var v = new GameObject("Gorsel Muhafiz").transform;
+            v.SetParent(root, false);
+            keep.transform.SetParent(v, true);
+            Object.DestroyImmediate(inst);
+            keep.name = "Insurgent";
+            foreach (var c in keep.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            keep.shadowCastingMode = ShadowCastingMode.On;
+
+            // Face the camera (the model looks along +Z, the camera looks along +Z from the front).
+            v.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var b = keep.bounds;
+            float scale = 1.8f / Mathf.Max(b.size.y, 0.01f);
+            keep.transform.localScale *= scale;
+            b = keep.bounds;
+            // Centre the legs (not the rifle held out in front) over the dummy's feet.
+            Vector3 legs = b.center;
+            var mf = keep.GetComponent<MeshFilter>();
+            if (mf != null && mf.sharedMesh != null) // meshes stay readable in the editor
+            {
+                var pts = mf.sharedMesh.vertices.Select(x => keep.transform.TransformPoint(x)).Where(x => x.y < b.min.y + b.size.y * 0.35f).ToArray();
+                if (pts.Length > 0) legs = new Vector3(pts.Average(x => x.x), 0f, pts.Average(x => x.z));
+            }
+            Vector3 feet = root.position;
+            keep.transform.position += new Vector3(feet.x - legs.x, feet.y - b.min.y, feet.z - legs.z);
+        }
+
+        static void BuildGuardProcedural(Ctx ctx, Transform root)
         {
             var m = ctx.mats;
             var v = new GameObject("Gorsel Muhafiz").transform;
