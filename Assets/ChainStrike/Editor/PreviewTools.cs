@@ -127,10 +127,18 @@ namespace ChainStrike.EditorTools
                 Vector3 grip = fpw != null ? fpw.gripOffset : new Vector3(0f, 0.025f, 0.02f);
                 Vector3 rig = fpw != null ? fpw.rigOffset : new Vector3(0f, -0.02f, 0f);
                 var clip = Clip(clipName);
-                var (arms, _) = FirstPersonWeapon.Assemble(cat, l, cam.transform, rig, grip, Clip("A_FP_PCH_Handgun_Idle_Pose"));
+                bool aim = fov > 0f;
+                var defaults = new GameObject("defaults").AddComponent<FirstPersonWeapon>();
+                Vector3 rigPos = aim ? (fpw != null ? fpw.aimRigOffset : defaults.aimRigOffset) : (fpw != null ? fpw.rigOffset : defaults.rigOffset);
+                float vmFov = aim ? (fpw != null ? fpw.aimViewModelFov : defaults.aimViewModelFov) : (fpw != null ? fpw.viewModelFov : defaults.viewModelFov);
+                grip = fpw != null ? fpw.gripOffset : defaults.gripOffset;
+                Object.DestroyImmediate(defaults.gameObject);
+                var viewCam = FirstPersonWeapon.CreateViewModelCamera(cam, vmFov);
+                var (arms, _) = FirstPersonWeapon.Assemble(cat, l, cam.transform, rigPos, grip, Clip("A_FP_PCH_Handgun_Idle_Pose"));
                 clip.SampleAnimation(arms, clip.length * t);
-                if (fov > 0f) cam.fieldOfView = fov;
-                RenderCamera(cam, file);
+                arms.transform.localPosition = rigPos;
+                if (aim) cam.fieldOfView = fov;
+                RenderCameras(file, cam, viewCam);
             }
         }
 
@@ -178,6 +186,24 @@ namespace ChainStrike.EditorTools
             camGo.transform.LookAt(b.center);
             RenderCamera(cam, file, width, height);
             Object.DestroyImmediate(camGo);
+        }
+
+        /// <summary>Renders several cameras into one image, in order (e.g. world, then view model).</summary>
+        public static void RenderCameras(string file, params Camera[] cams)
+        {
+            const int width = 1280, height = 720;
+            Directory.CreateDirectory(OutDir);
+            var rt = new RenderTexture(width, height, 24);
+            foreach (var c in cams) { c.targetTexture = rt; c.Render(); c.targetTexture = null; }
+            RenderTexture.active = rt;
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            tex.Apply();
+            File.WriteAllBytes(Path.Combine(OutDir, file), tex.EncodeToPNG());
+            RenderTexture.active = null;
+            Object.DestroyImmediate(rt);
+            Object.DestroyImmediate(tex);
+            Debug.Log("[Preview] wrote " + Path.Combine(OutDir, file));
         }
 
         public static void RenderCamera(Camera cam, string file, int width = 1280, int height = 720)

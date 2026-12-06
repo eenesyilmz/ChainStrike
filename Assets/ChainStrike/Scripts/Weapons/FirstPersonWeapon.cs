@@ -20,7 +20,17 @@ namespace ChainStrike
         [Tooltip("Where the pistol's centre sits relative to the gun bone, in view space (metres).")]
         public Vector3 gripOffset = new Vector3(0f, 0.025f, 0.02f);
         [Tooltip("Rig position relative to the camera (view space).")]
-        public Vector3 rigOffset = new Vector3(0f, -0.02f, 0f);
+        public Vector3 rigOffset = new Vector3(0.02f, -0.04f, 0.06f);
+        [Tooltip("Rig position while aiming: the rig's own eye point, so the sights line up with the view.")]
+        public Vector3 aimRigOffset = Vector3.zero;
+        [Tooltip("Field of view of the separate camera that draws the arms and pistol (does not zoom with aiming).")]
+        public float viewModelFov = 58f;
+        public float aimViewModelFov = 48f;
+
+        /// <summary>Layer the arms and pistol are drawn on by the view-model camera only.</summary>
+        public const int ViewModelLayer = 30;
+        /// <summary>Length the pistols are scaled to (metres); the pack's models are up to 0.37 m.</summary>
+        public const float PistolLength = 0.22f;
         public float panSensitivity = 0.08f;
         public Vector2 panLimit = new Vector2(30f, 20f);
 
@@ -40,6 +50,7 @@ namespace ChainStrike
         WeaponLoadout loadout;
         AudioSource audioSource;
         Light flash;
+        Camera viewCam;
 
         bool aiming, aimToggle, introStarted, ammoFilled;
         float baseFov, yaw, pitch, introTimeout, flashUntil, loadTick;
@@ -64,6 +75,7 @@ namespace ChainStrike
 
         void Build()
         {
+            viewCam = CreateViewModelCamera(cam, viewModelFov);
             var result = Assemble(catalog, loadout, cam.transform, rigOffset, gripOffset, null);
             arms = result.arms;
             weapon = result.weapon;
@@ -76,6 +88,33 @@ namespace ChainStrike
             flash.range = 4f;
             flash.intensity = 0f;
             flash.color = new Color(1f, 0.75f, 0.35f);
+            SetLayer(arms.transform, ViewModelLayer);
+            if (weapon.laser != null) weapon.laser.gameObject.layer = 0; // the beam reaches into the world: world camera draws it
+        }
+
+        /// <summary>
+        /// A second camera at the same spot that draws only the view-model layer on top of the world, with its own
+        /// field of view and a near clip plane close enough for the arms. The world camera stops drawing that layer.
+        /// </summary>
+        public static Camera CreateViewModelCamera(Camera world, float fov)
+        {
+            world.cullingMask &= ~(1 << ViewModelLayer);
+            var go = new GameObject("Silah Kamerasi");
+            go.transform.SetParent(world.transform, false);
+            var vc = go.AddComponent<Camera>();
+            vc.clearFlags = CameraClearFlags.Depth;
+            vc.cullingMask = 1 << ViewModelLayer;
+            vc.depth = world.depth + 1;
+            vc.fieldOfView = fov;
+            vc.nearClipPlane = 0.01f;
+            vc.farClipPlane = 5f;
+            return vc;
+        }
+
+        public static void SetLayer(Transform t, int layer)
+        {
+            t.gameObject.layer = layer;
+            foreach (Transform c in t) SetLayer(c, layer);
         }
 
         /// <summary>
@@ -113,12 +152,33 @@ namespace ChainStrike
             var holder = new GameObject("tmp").transform;
             holder.SetPositionAndRotation(view.position, view.rotation);
             var weapon = WeaponAssembler.Build(catalog, loadout, holder);
-            Vector3 centerLocal = LocalCenter(weapon.root, weapon.root.transform);
+            float length = LocalLength(weapon.root);
+            if (length > 0.01f) weapon.root.transform.localScale = Vector3.one * (PistolLength / length);
+            Vector3 centerLocal = Vector3.Scale(LocalCenter(weapon.root, weapon.root.transform), weapon.root.transform.localScale);
             weapon.root.transform.rotation = view.rotation;
             weapon.root.transform.position = gunBone.position + view.rotation * gripOffset - view.rotation * centerLocal;
             weapon.root.transform.SetParent(gunBone, true);
             if (Application.isPlaying) Destroy(holder.gameObject); else DestroyImmediate(holder.gameObject);
+            SetLayer(arms.transform, ViewModelLayer);
             return (arms, weapon);
+        }
+
+        /// <summary>Length of the pistol itself along its barrel (the first child = the pistol model).</summary>
+        static float LocalLength(GameObject root)
+        {
+            var pistol = root.transform.childCount > 0 ? root.transform.GetChild(0) : root.transform;
+            float min = float.MaxValue, max = float.MinValue;
+            foreach (var r in pistol.GetComponentsInChildren<Renderer>())
+            {
+                var b = r.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var c = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                    float z = root.transform.InverseTransformPoint(c).z;
+                    min = Mathf.Min(min, z); max = Mathf.Max(max, z);
+                }
+            }
+            return max > min ? max - min : 0f;
         }
 
         static Vector3 LocalCenter(GameObject go, Transform space)
@@ -239,6 +299,8 @@ namespace ChainStrike
             }
 
             float targetFov = aiming ? catalog.AimFov(loadout.optic) : baseFov;
+            if (viewCam != null) viewCam.fieldOfView = Mathf.Lerp(viewCam.fieldOfView, aiming ? aimViewModelFov : viewModelFov, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            arms.transform.localPosition = Vector3.Lerp(arms.transform.localPosition, aiming ? aimRigOffset : rigOffset, 1f - Mathf.Exp(-12f * Time.deltaTime));
             Quaternion targetRot = aiming ? baseRot * Quaternion.Euler(pitch, yaw, 0f) : baseRot;
             float k = 1f - Mathf.Exp(-12f * Time.deltaTime);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, k);
