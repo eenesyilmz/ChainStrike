@@ -1,6 +1,6 @@
 # Chain Strike
 
-Grup 12 dönem projesi: sabit kameralı, 7 bölümlük bir fizik bulmacası. Oyuncu kısıtlı mermiyle zırhlı muhafızları
+Grup 12 dönem projesi: sabit kameralı, 10 bölümlük bir fizik bulmacası. Oyuncu kısıtlı mermiyle zırhlı muhafızları
 doğrudan değil; zincirleri koparıp, kırılgan zeminleri kırıp ve varilleri patlatıp zincirleme reaksiyonlarla yok eder.
 Tasarım belgesi: [`Docs~/ChainStrike_Oyun_Tasarimi.pdf`](Docs~/ChainStrike_Oyun_Tasarimi.pdf).
 
@@ -15,7 +15,7 @@ Tasarım belgesi: [`Docs~/ChainStrike_Oyun_Tasarimi.pdf`](Docs~/ChainStrike_Oyun
 | Sahne | İçerik |
 |---|---|
 | `Menu` | Başlık, bölüm seçimi (yıldız ve kilitler) |
-| `Level_01` … `Level_07` | Bölümler: İlk Kopuş, Çatlak Zemin, İlk Patlama, Düşen Yük, Sarkaç, Rampa, Büyük Zincir |
+| `Level_01` … `Level_10` | Bölümler: İlk Kopuş, Çatlak Zemin, İlk Patlama, Düşen Yük, Sarkaç, Rampa, Büyük Zincir |
 
 Sahneler koddan kurulur (`Assets/ChainStrike/Editor/LevelBuilder.cs`). Değişiklikten sonra menüden
 **Chain Strike → Tüm Bölümleri Kur** ile yeniden oluşturulabilir.
